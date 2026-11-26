@@ -7,6 +7,7 @@ import { useSelector } from 'react-redux';
 import { Input } from './ui/input';
 import { Button } from './ui/button';
 import { Label } from './ui/label';
+import BuiltBy from './BuiltBy';
 
 // Mirrors backend rules: username 3-30 chars of a-z A-Z 0-9 . _ -,
 // valid email, password at least 8 characters.
@@ -153,6 +154,7 @@ const Signup = () => {
             Log in
           </Link>
         </div>
+        <BuiltBy className='mt-1 text-center text-xs' />
       </div>
     </div>
   );

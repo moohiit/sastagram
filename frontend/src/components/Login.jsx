@@ -8,6 +8,7 @@ import { setAuthUser } from '@/redux/authSlice';
 import { Input } from './ui/input';
 import { Button } from './ui/button';
 import { Label } from './ui/label';
+import BuiltBy from './BuiltBy';
 
 const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
 
@@ -131,6 +132,7 @@ const Login = () => {
             Sign up
           </Link>
         </div>
+        <BuiltBy className='mt-1 text-center text-xs' />
       </div>
     </div>
   );

@@ -7,6 +7,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Button } from './ui/button';
 import { resetApp } from '@/redux/store';
 import SuggestedUsers from './SuggestedUsers';
+import BuiltBy from './BuiltBy';
 
 const FOOTER_LINKS = ['About', 'Help', 'API', 'Privacy', 'Terms'];
 
@@ -90,6 +91,7 @@ function RightSidebar() {
         ))}
       </nav>
       <p className='mt-3 text-[11px] text-zinc-600 uppercase'>&copy; 2026 Sastagram</p>
+      <BuiltBy className='mt-1 text-[11px]' />
     </div>
   );
 }
