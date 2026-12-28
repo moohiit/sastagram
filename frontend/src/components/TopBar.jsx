@@ -1,11 +1,12 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { MessageCircle } from 'lucide-react';
+import { MessageCircle, Search } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
 
-// Mobile-only (< 768px) sticky header: logo left, messages right.
-// Guests get a Log in button instead of the messages shortcut.
+// Mobile-only (< 768px) sticky header: logo left; search and messages right
+// (the bottom bar has no room for them once a user is logged in).
+// Guests get a Log in button instead; their bottom bar already has Search.
 function TopBar() {
   const { user } = useSelector(store => store.auth);
 
@@ -17,6 +18,9 @@ function TopBar() {
       {user ? (
         <div className='flex items-center gap-1'>
           <ThemeToggle />
+          <Link to='/search' aria-label='Search' className='p-1 text-zinc-900 dark:text-gray-100'>
+            <Search size={24} />
+          </Link>
           <Link to='/messages' aria-label='Messages' className='p-1 text-zinc-900 dark:text-gray-100'>
             <MessageCircle size={24} />
           </Link>

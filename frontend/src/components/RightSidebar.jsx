@@ -1,36 +1,24 @@
 import React from 'react';
-import axios from 'axios';
-import { toast } from 'sonner';
-import { useDispatch, useSelector } from 'react-redux';
+import { useSelector } from 'react-redux';
 import { Avatar, AvatarImage, AvatarFallback } from './ui/avatar';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Button } from './ui/button';
-import { resetApp } from '@/redux/store';
+import useLogout from '@/hooks/useLogout';
 import SuggestedUsers from './SuggestedUsers';
 import BuiltBy from './BuiltBy';
 
-const FOOTER_LINKS = ['About', 'Help', 'API', 'Privacy', 'Terms'];
+// `href` entries leave the single-page app (the API docs are served by Express)
+const FOOTER_LINKS = [
+  { label: 'About', to: '/about' },
+  { label: 'Privacy', to: '/privacy' },
+  { label: 'API', href: '/api/public/docs' },
+];
 
 // Instagram-dark right column; rendered only on Home at >= 1160px.
 // Guests see a signup prompt card instead (suggestions API requires auth).
 function RightSidebar() {
   const { user } = useSelector(store => store.auth);
-  const dispatch = useDispatch();
-  const navigate = useNavigate();
-
-  const logoutHandler = async () => {
-    try {
-      const response = await axios.get('/api/v1/user/logout', { withCredentials: true });
-      if (response.data.success) {
-        // Reset every slice in one action (see store.js resetApp)
-        dispatch(resetApp());
-        toast.success(response.data.message);
-        navigate('/login');
-      }
-    } catch (error) {
-      toast.error(error.response?.data?.message || 'Logout failed');
-    }
-  };
+  const logout = useLogout();
 
   if (!user) {
     return (
@@ -72,7 +60,7 @@ function RightSidebar() {
         </div>
         <button
           type='button'
-          onClick={logoutHandler}
+          onClick={() => logout()}
           className='shrink-0 text-xs font-semibold text-blue-400 hover:text-blue-300 cursor-pointer'
         >
           Log out
@@ -84,9 +72,13 @@ function RightSidebar() {
       {/* Footer link cluster */}
       <nav className='mt-6 flex flex-wrap items-center gap-x-1 gap-y-1 text-[11px] text-zinc-600'>
         {FOOTER_LINKS.map((link, i) => (
-          <React.Fragment key={link}>
+          <React.Fragment key={link.label}>
             {i > 0 && <span aria-hidden='true'>&middot;</span>}
-            <a href='#' className='hover:underline'>{link}</a>
+            {link.to ? (
+              <Link to={link.to} className='hover:underline'>{link.label}</Link>
+            ) : (
+              <a href={link.href} className='hover:underline'>{link.label}</a>
+            )}
           </React.Fragment>
         ))}
       </nav>

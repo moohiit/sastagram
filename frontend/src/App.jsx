@@ -13,6 +13,8 @@ import axios from 'axios';
 import ProtectedRoutes from './components/ProtectedRoutes';
 import RequireAuth from './components/RequireAuth';
 import ErrorBoundary from './components/ErrorBoundary';
+import RouteError from './components/RouteError';
+import NotFound from './components/NotFound';
 
 // Route-level code splitting: only the shell (layout + home + auth) loads
 // up-front; every other page is fetched on first navigation.
@@ -28,6 +30,8 @@ const UsernameRedirect = lazy(() => import('./components/UsernameRedirect'));
 const Settings = lazy(() => import('./components/Settings'));
 const Followers = lazy(() => import('./components/Followers'));
 const Following = lazy(() => import('./components/Following'));
+const About = lazy(() => import('./components/About'));
+const Privacy = lazy(() => import('./components/Privacy'));
 
 const PageLoader = () => (
   <div className='flex justify-center items-center min-h-[60vh]'>
@@ -39,6 +43,8 @@ const browserRouter = createBrowserRouter([
   {
     path: "/",
     element: <ProtectedRoutes><MainLayout /></ProtectedRoutes>,
+    // Replaces React Router's developer error screen (see RouteError.jsx)
+    errorElement: <RouteError />,
     children: [
       {
         path: "/",
@@ -104,15 +110,30 @@ const browserRouter = createBrowserRouter([
         path: "/:id/following",
         element: lazily(<Following />)
       },
+      {
+        path: "/about",
+        element: lazily(<About />)
+      },
+      {
+        path: "/privacy",
+        element: lazily(<Privacy />)
+      },
+      // Catch-all: any unknown URL shows the not-found page inside the shell
+      {
+        path: "*",
+        element: <NotFound />
+      },
     ]
   },
   {
     path: "/signup",
-    element: <Signup />
+    element: <Signup />,
+    errorElement: <RouteError />
   },
   {
     path: "/login",
-    element: <Login />
+    element: <Login />,
+    errorElement: <RouteError />
   }
 ])
 

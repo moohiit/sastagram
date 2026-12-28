@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
-import { Compass, Heart, Home, Instagram, LogIn, LogOut, MessageCircle, PlusSquare, Search } from 'lucide-react';
+import { Compass, Heart, Home, LogIn, LogOut, MessageCircle, PlusSquare, Search } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
-import { toast } from 'sonner';
 import axios from 'axios';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { resetApp } from '@/redux/store';
+import useLogout from '@/hooks/useLogout';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { markAllRead } from '@/redux/rtnSlice';
 import NotificationItem from './NotificationItem';
@@ -17,9 +16,9 @@ const itemClass =
 // Desktop/tablet navigation: 244px sidebar >=1264px, 72px icon rail 768-1263px,
 // hidden below 768px (TopBar + BottomNav take over).
 function LeftSidebar({ openCreate }) {
-  const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useDispatch();
+  const logout = useLogout();
   const { user } = useSelector(store => store.auth);
   const { notifications = [], unreadCount = 0 } = useSelector(store => store.notification) || {};
   const [notifOpen, setNotifOpen] = useState(false);
@@ -31,21 +30,6 @@ function LeftSidebar({ openCreate }) {
       await axios.patch('/api/v1/notification/read', {}, { withCredentials: true });
     } catch (error) {
       console.log(error);
-    }
-  };
-
-  const logoutHandler = async () => {
-    try {
-      const response = await axios.get('/api/v1/user/logout', { withCredentials: true });
-      if (response.data.success) {
-        // Reset EVERY slice — piecemeal clearing left the previous account's
-        // followings/suggestedUsers/userProfile in persisted state.
-        dispatch(resetApp());
-        toast.success(response.data.message);
-        navigate('/login');
-      }
-    } catch (error) {
-      toast.error(error.response?.data?.message || 'Logout failed');
     }
   };
 
@@ -80,9 +64,8 @@ function LeftSidebar({ openCreate }) {
         className='flex items-center gap-2 px-3 py-3 mb-4 text-zinc-900 dark:text-gray-100'
         title='SastaGram'
       >
-        <span className='ig-gradient rounded-lg p-1 shrink-0 text-white'>
-          <Instagram size={20} />
-        </span>
+        {/* The app's own mark (same file as the favicon) */}
+        <img src='/favicon.svg' alt='' width={28} height={28} className='h-7 w-7 shrink-0' />
         <span className='hidden min-[1264px]:inline font-bold text-xl tracking-tight ig-gradient-text'>
           SastaGram
         </span>
@@ -180,7 +163,7 @@ function LeftSidebar({ openCreate }) {
 
       <ThemeToggle variant='row' className={itemClass} label={label} />
       {user && (
-        <button type='button' onClick={logoutHandler} title='Logout' aria-label='Logout' className={itemClass}>
+        <button type='button' onClick={() => logout()} title='Logout' aria-label='Logout' className={itemClass}>
           <LogOut size={26} className='shrink-0' />
           {label('Logout', false)}
         </button>

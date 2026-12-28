@@ -16,7 +16,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: payload.body || "",
-      icon: "/vite.svg",
+      icon: "/icon-192.png",
       data: { url: payload.url || "/" },
     })
   );
