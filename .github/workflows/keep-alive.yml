@@ -1,23 +1,19 @@
-# Keeps the Render free-tier sites awake: free services spin down after
-# ~15 minutes without inbound traffic, so this pings their /healthz
-# endpoints every 10 minutes.
+# Manual wake-up for the two sites on Render's free tier.
 #
-# Window: 03:00-14:50 UTC = ~08:30-20:30 IST. Render's free plan shares
-# 750 instance-hours/month across the workspace; two services awake
-# ~12h/day (~710h total) fits, where two 24/7 services (~1440h) would
-# not. Outside the window both sites sleep and cold-start on first visit.
+# Free Render services sleep after ~15 minutes without inbound traffic. Each
+# site keeps itself and its sibling awake during 03:00-14:59 UTC
+# (~08:30-20:30 IST) with the KEEP_ALIVE_URLS loop in backend/server.js, but
+# something outside has to wake them each morning.
 #
-# This lives in the sastagram repo (the active one) because GitHub
-# disables scheduled workflows after 60 days without repo activity.
-name: Keep Render sites awake
+# That daily wake-up is now a Vercel Cron job in the ai-playground repo
+# (app/api/cron/wake, 03:00 UTC). It used to be a schedule in this file, but
+# GitHub switches scheduled workflows off after 60 days without a commit and
+# ran this one hours late, so the sites stayed asleep for most mornings.
+#
+# What is left here is a button: Actions -> "Wake Render sites" -> Run workflow.
+name: Wake Render sites
 
-# GitHub throttles/skips busy cron slots (:00, :10, ...) — off-peak minutes
-# fire far more reliably. This cron is only the morning alarm clock: the
-# backend's own KEEP_ALIVE_URLS loop keeps both sites awake once woken, so a
-# single successful run per day is enough.
 on:
-  schedule:
-    - cron: "7,17,27,37,47,57 3-14 * * *"
   workflow_dispatch:
 
 jobs:
