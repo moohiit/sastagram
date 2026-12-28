@@ -1,8 +1,9 @@
 import React from 'react';
+import { reportClientError } from '@/lib/reportError';
 
 // Top-level crash guard: a render error anywhere shows a recoverable screen
-// instead of a white page. Errors are logged to the console (hook a reporting
-// service here if one is configured later).
+// instead of a white page. Errors are logged to the console and, when
+// VITE_ERROR_REPORT_URL was set at build time, reported (lib/reportError.js).
 class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -15,6 +16,7 @@ class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, info) {
     console.error('App crashed:', error, info?.componentStack);
+    reportClientError(error, info);
   }
 
   render() {

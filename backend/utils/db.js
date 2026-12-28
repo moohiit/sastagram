@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { Post } from "../models/post.model.js";
+import { reportError } from "./errorReporter.js";
 
 // Best-effort Atlas Vector Search index for semantic post search. Fails
 // quietly on local/standalone MongoDB or when the index already exists —
@@ -31,8 +32,11 @@ const connectDb = async () => {
     }
     await ensureIndexes();
   } catch (error) {
-    console.log("Coonection Error: ",error);
-
+    // The server keeps running without a database; /healthz answers 503
+    // until a connection exists, and the failure is reported if a webhook is
+    // configured.
+    console.error("MongoDB connection error:", error);
+    reportError(error, { source: "database" });
   }
 }
 

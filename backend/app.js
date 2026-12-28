@@ -1,4 +1,5 @@
 import express, { urlencoded } from 'express';
+import mongoose from 'mongoose';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
@@ -15,6 +16,7 @@ import publicApiRoutes from './routes/publicApi.routes.js';
 import swaggerUi from 'swagger-ui-express';
 import openapiSpec from './docs/openapi.js';
 import errorHandler from './middlewares/errorHandler.js';
+import { reportError } from './utils/errorReporter.js';
 import { app } from './socket.io/socket.io.js'
 import path from 'path'
 
@@ -74,14 +76,71 @@ if (!isTest) {
     legacyHeaders: false,
     message: { success: false, message: "Too many requests, please try again later" },
   });
+  // Every demo login resets the shared demo account, so it gets a small
+  // budget of its own (per IP).
+  const demoLoginLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 15,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, message: "Too many demo logins, please try again in a few minutes" },
+  });
+  // Browser crash reports (unauthenticated): a handful per client is plenty
+  const clientErrorLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, message: "Too many requests, please try again later" },
+  });
   app.use('/api/v1/user/register', authLimiter);
   app.use('/api/v1/user/login', authLimiter);
+  app.use('/api/v1/user/demo-login', demoLoginLimiter);
+  app.use('/api/v1/client-error', clientErrorLimiter);
   app.use('/api/v1', apiLimiter);
   app.use('/api/public/v1', publicApiLimiter);
 }
 
-// Health check for uptime monitors / Render
-app.get('/healthz', (req, res) => res.json({ ok: true }));
+// Health check for uptime monitors and the keep-alive pings. Answers 503
+// while MongoDB is not connected, so a monitor notices a dead database and
+// not only a dead process. It reads the driver's connection state and makes
+// no query, so it stays cheap to call every few minutes.
+app.get('/healthz', (req, res) => {
+  const dbConnected = mongoose.connection.readyState === 1;
+  res.status(dbConnected ? 200 : 503).json({ ok: dbConnected, db: dbConnected ? "up" : "down" });
+});
+
+// Most handlers catch their own errors and answer 5xx themselves, so the
+// global error handler never sees those. Report them from the response
+// (a no-op unless ERROR_WEBHOOK_URL is set; see utils/errorReporter.js).
+app.use((req, res, next) => {
+  res.on('finish', () => {
+    if (res.statusCode < 500 || res.locals.errorReported || req.path === '/healthz') return;
+    // Route pattern, not the concrete URL, so repeats are deduplicated
+    const route = req.route?.path ? `${req.baseUrl}${req.route.path}` : req.path;
+    reportError(new Error(`HTTP ${res.statusCode} on ${req.method} ${route}`), { source: 'backend' });
+  });
+  next();
+});
+
+// Browser crash reports from the frontend error boundaries, relayed to the
+// same webhook so its URL never has to be shipped to the browser.
+const clip = (value, max) => (typeof value === 'string' ? value.slice(0, max) : undefined);
+app.post('/api/v1/client-error', (req, res) => {
+  const { message, stack, componentStack, url } = req.body || {};
+  if (typeof message === 'string' && message.trim()) {
+    reportError(
+      { message: clip(message, 500), stack: clip(stack, 4000) },
+      {
+        source: 'frontend',
+        url: clip(url, 300),
+        componentStack: clip(componentStack, 2000),
+        userAgent: clip(req.get('user-agent'), 200),
+      }
+    );
+  }
+  res.status(204).end();
+});
 
 // All Api Call here
 app.use('/api/v1/user', userRoutes);
@@ -99,9 +158,22 @@ app.use('/api/v1/push', pushRoutes);
 app.use('/api/public/v1', publicApiRoutes);
 app.use('/api/public/docs', swaggerUi.serve, swaggerUi.setup(openapiSpec));
 
+// Unknown API paths answer with JSON, never with the single-page app below
+app.use('/api', (req, res) => {
+  res.status(404).json({ success: false, message: "Not found" });
+});
+
 //Serve the static frontend build (production single-service deploy)
 if (isProduction) {
-  app.use(express.static(path.join(__dirname, "/frontend/dist")))
+  app.use(express.static(path.join(__dirname, "/frontend/dist"), {
+    setHeaders: (res, filePath) => {
+      // helmet marks every response "same-origin only". The link-preview
+      // image and the icons must also load when another site embeds them.
+      if (/\.(png|svg)$/.test(filePath)) {
+        res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+      }
+    },
+  }))
   app.get('*', (req, res) => {
     res.sendFile(path.resolve(__dirname, "frontend", "dist", "index.html"));
   })

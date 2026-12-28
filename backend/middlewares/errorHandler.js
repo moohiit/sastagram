@@ -1,4 +1,5 @@
 import multer from "multer";
+import { reportError } from "../utils/errorReporter.js";
 
 // Global error handler — keeps internal details out of responses while the
 // full error is still logged server-side.
@@ -21,6 +22,19 @@ const errorHandler = (err, req, res, next) => {
     return res.status(409).json({ success: false, message: `That ${field} is already taken` });
   }
 
+  // Client errors raised by the body parsers (malformed JSON, body too large)
+  if (err.status >= 400 && err.status < 500) {
+    return res.status(err.status).json({ success: false, message: "Bad request" });
+  }
+
+  // Unexpected error: send it to the error webhook when one is configured
+  // (utils/errorReporter.js), with the route pattern rather than the URL.
+  res.locals.errorReported = true;
+  reportError(err, {
+    source: "backend",
+    method: req.method,
+    route: req.route?.path ? `${req.baseUrl}${req.route.path}` : req.path,
+  });
   return res.status(500).json({ success: false, message: "Internal server error" });
 };
 

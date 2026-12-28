@@ -4,6 +4,7 @@ import 'dotenv/config';
 import mongoose from 'mongoose';
 import connectDb from './utils/db.js';
 import { server, initRedisAdapter } from './socket.io/socket.io.js';
+import { reportError } from './utils/errorReporter.js';
 import './app.js'; // wires all middleware/routes onto the shared express app
 
 // Fail fast on missing critical config instead of crashing on first request
@@ -62,20 +63,27 @@ process.on('SIGINT', () => shutdown('SIGINT'));
 // Last-resort crash telemetry. An unhandled rejection is logged but does not
 // kill the process (Express catches route errors; anything reaching here is a
 // stray background promise). An uncaught exception means unknown state — log
-// and restart via the platform supervisor.
+// and restart via the platform supervisor. Both are also sent to the error
+// webhook when ERROR_WEBHOOK_URL is set (utils/errorReporter.js; a no-op
+// otherwise). The report is bounded to a few seconds, so it cannot hold up
+// the shutdown.
 process.on('unhandledRejection', (reason) => {
   console.error('UNHANDLED REJECTION:', reason);
+  reportError(reason, { source: 'unhandledRejection' });
 });
 process.on('uncaughtException', (error) => {
   console.error('UNCAUGHT EXCEPTION:', error);
-  shutdown('uncaughtException');
+  reportError(error, { source: 'uncaughtException' }).finally(() =>
+    shutdown('uncaughtException')
+  );
 });
 
 // Render free-tier keep-alive: once this instance is awake, ping the listed
 // public URLs (our own site and any sibling sites) every 10 minutes during
 // 03:00-14:59 UTC (~08:30-20:30 IST). Inbound traffic through Render's proxy
 // resets its 15-minute sleep timer, so the loop is self-sustaining all day —
-// the GitHub Actions cron only has to wake us once each morning. Outside the
+// something outside only has to wake us once each morning (a daily Vercel
+// Cron job in the ai-playground repo: app/api/cron/wake). Outside the
 // window nothing is pinged and the instance sleeps, keeping two services
 // within the shared 750 free instance-hours/month.
 //
