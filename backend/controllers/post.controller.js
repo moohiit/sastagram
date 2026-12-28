@@ -14,6 +14,8 @@ import { extractHashtags, notifyMentions } from "../utils/textEntities.js";
 import { enrichPostAI } from "../utils/postAI.js";
 import { isAiEnabled, embedText } from "../utils/gemini.js";
 import { io } from "../socket.io/socket.io.js";
+import { refuseDemo } from "../middlewares/demoGuard.js";
+import { DEMO_UPLOAD_TAG, isSeedMediaUrl } from "../demo/media.js";
 
 const POLL_QUESTION_MAX = 150;
 const POLL_OPTION_MAX = 80;
@@ -21,10 +23,10 @@ const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 
 // Stream a video buffer to Cloudinary (base64 data-URIs balloon 33% and hit
 // request limits; a stream does not).
-const uploadVideoBuffer = (buffer) =>
+const uploadVideoBuffer = (buffer, options = {}) =>
   new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
-      { resource_type: "video" },
+      { resource_type: "video", ...options },
       (error, result) => (error ? reject(error) : resolve(result))
     );
     stream.end(buffer);
@@ -128,11 +130,14 @@ export const addNewPost = async (req, res) => {
       return res.status(400).json({ message: pollError, success: false });
     }
 
+    // Uploads by the shared demo account are tagged, so anything a reset
+    // misses is easy to find in the Cloudinary media library.
+    const uploadOptions = req.isDemo ? { tags: [DEMO_UPLOAD_TAG] } : {};
     let imageUrl;
     let videoUrl;
     let optimizedImageBuffer;
     if (isVideoFile(media)) {
-      const cloudResponse = await uploadVideoBuffer(media.buffer);
+      const cloudResponse = await uploadVideoBuffer(media.buffer, uploadOptions);
       videoUrl = cloudResponse.secure_url;
       // Cloudinary renders a poster frame when the extension is swapped
       imageUrl = cloudResponse.secure_url.replace(/\.[^/.]+$/, ".jpg");
@@ -152,7 +157,7 @@ export const addNewPost = async (req, res) => {
         .toFormat("jpeg", { quality: 80 })
         .toBuffer();
       const imageUri = `data:${media.mimetype};base64,${optimizedImageBuffer.toString("base64")}`;
-      const cloudResponse = await cloudinary.uploader.upload(imageUri);
+      const cloudResponse = await cloudinary.uploader.upload(imageUri, uploadOptions);
       if (!cloudResponse) {
         return res.status(500).json({
           message: "Error uploading image to cloudinary",
@@ -548,7 +553,8 @@ export const likePost = async (req, res) => {
     const likerId = req.id;
     const postId = req.params.id;
     const post = await Post.findById(postId);
-    if (!post) {
+    // A private author's post does not exist for people who cannot see it
+    if (!post || !(await canViewAuthor(post.author, likerId))) {
       return res.status(404).json({
         message: "Post not Found",
         success: false,
@@ -643,6 +649,24 @@ export const addComment = async (req, res) => {
       if (parent.parent) parent = await Comment.findById(parent.parent);
     }
 
+    const post = await Post.findById(postId);
+
+    // A private author's post does not exist for people who cannot see it
+    if (!post || !(await canViewAuthor(post.author, commenterId))) {
+      return res.status(404).json({
+        message: "Post not Found",
+        success: false,
+      });
+    }
+    // The shared demo account writes only under its own (private) posts, so
+    // anonymous visitors cannot put text on anyone's public post.
+    if (req.isDemo && post.author.toString() !== commenterId) {
+      return refuseDemo(
+        res,
+        "In the demo you can comment on your own posts only. Create a free account to join in."
+      );
+    }
+
     // Soft moderation: flag potentially hurtful comments once; the client may
     // resend with force=true to post anyway. Fails open on AI errors.
     if (!force && (await isToxicComment(text))) {
@@ -650,15 +674,6 @@ export const addComment = async (req, res) => {
         success: false,
         flagged: true,
         message: "This comment may be hurtful",
-      });
-    }
-
-    const post = await Post.findById(postId);
-
-    if (!post) {
-      return res.status(404).json({
-        message: "Post not Found",
-        success: false,
       });
     }
 
@@ -718,6 +733,11 @@ export const addComment = async (req, res) => {
 export const getPostComments = async (req, res) => {
   try {
     const postId = req.params.id;
+    // Comments on a private author's post are as private as the post
+    const post = await Post.findById(postId).select("author");
+    if (post && !(await canViewAuthor(post.author, req.id))) {
+      return res.status(404).json({ message: "Post not found", success: false });
+    }
     const comments = await Comment.find({ post: postId }).populate({
       path: "author",
       select: "username profilePicture",
@@ -783,7 +803,8 @@ export const deletePost = async (req, res) => {
     try {
       const source = post.mediaType === "video" ? post.video : post.image;
       const publicId = source?.split("/").pop().split(".")[0];
-      if (publicId) {
+      // Seed media of the demo world is shared by every reset: never delete it
+      if (publicId && !isSeedMediaUrl(source)) {
         await cloudinary.uploader.destroy(publicId, {
           resource_type: post.mediaType === "video" ? "video" : "image",
         });
@@ -838,6 +859,22 @@ export const bookmarkPost = async (req, res) => {
       return res.status(404).json({
         message: "Post not found",
         success: false,
+      });
+    }
+    // A private author's post cannot be saved by people who cannot see it.
+    // Removing a bookmark made while they still could is always allowed.
+    if (!(await canViewAuthor(post.author, userId))) {
+      const removed = await User.updateOne(
+        { _id: userId, bookmarks: post._id },
+        { $pull: { bookmarks: post._id } }
+      );
+      if (removed.modifiedCount === 0) {
+        return res.status(404).json({ message: "Post not found", success: false });
+      }
+      return res.status(200).json({
+        type: "unsaved",
+        message: "Post unbookmarked successfully",
+        success: true,
       });
     }
     // Toggle atomically — $addToSet's modifiedCount says whether it was
@@ -979,7 +1016,8 @@ export const votePoll = async (req, res) => {
     const { optionIndex } = req.body;
 
     const post = await Post.findById(postId);
-    if (!post) {
+    // A private author's post does not exist for people who cannot see it
+    if (!post || !(await canViewAuthor(post.author, voterId))) {
       return res.status(404).json({ message: "Post not found", success: false });
     }
     if (!post.poll) {

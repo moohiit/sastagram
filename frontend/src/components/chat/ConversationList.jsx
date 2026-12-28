@@ -8,6 +8,7 @@ import { timeAgo } from '@/lib/utils';
 import useSocket from '@/hooks/useSocket';
 import NewChatDialog from './NewChatDialog';
 import NewGroupDialog from './NewGroupDialog';
+import { DEMO_HINT, isDemoUser } from '@/lib/demo';
 
 const ConversationRow = React.memo(function ConversationRow({ convo, isOnline, isActive, meId, onClick }) {
   const { user, lastMessage, lastMessageAt, lastSenderId, unread } = convo;
@@ -108,12 +109,14 @@ const ConversationList = ({ onSelect, selectedUserId, onSelectGroup, activeGroup
       <div className='flex items-center justify-between px-4 pt-4 pb-2'>
         <h1 className='text-xl font-bold text-zinc-900 dark:text-gray-100'>{user?.username || 'Messages'}</h1>
         <div className='flex items-center gap-1'>
+          {/* The shared demo account keeps its one seeded group (server rule) */}
           <button
             type='button'
             aria-label='New group'
-            title='New group'
+            title={isDemoUser(user) ? DEMO_HINT : 'New group'}
+            disabled={isDemoUser(user)}
             onClick={() => setNewGroupOpen(true)}
-            className='p-1.5 rounded-lg cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors'
+            className='p-1.5 rounded-lg cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors disabled:cursor-not-allowed disabled:opacity-40'
           >
             <Users size={24} />
           </button>

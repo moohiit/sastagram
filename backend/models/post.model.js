@@ -46,11 +46,15 @@ const postSchema = new mongoose.Schema(
     ],
     // Absent (undefined) when the post has no poll
     poll: { type: pollSchema, default: undefined },
+    // Seeded sample posts only (backend/demo/): stable key that maps the post
+    // to its definition in seedData.js. Never sent in API payloads.
+    demoKey: { type: String, select: false },
   },
   { timestamps: true }
 );
 
 postSchema.index({ author: 1 });
 postSchema.index({ hashtags: 1, _id: -1 });
+postSchema.index({ demoKey: 1 }, { unique: true, sparse: true });
 
 export const Post = mongoose.model("Post", postSchema);

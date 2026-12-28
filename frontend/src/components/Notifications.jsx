@@ -177,7 +177,8 @@ export default function Notifications() {
     <div className='w-full max-w-[470px] mx-auto px-4 py-6'>
       <div className='flex items-center justify-between mb-4'>
         <h1 className='text-xl font-bold'>Notifications</h1>
-        {user && isPushSupported() && <PushToggle />}
+        {/* The shared demo account cannot subscribe to push (server refuses) */}
+        {user && !user.isDemo && isPushSupported() && <PushToggle />}
       </div>
       {user && <FollowRequests />}
       {notifications.length === 0 ? (

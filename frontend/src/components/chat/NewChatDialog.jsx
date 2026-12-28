@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux';
 import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
 import { Input } from '../ui/input';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
+import { isDemoUser } from '@/lib/demo';
 
 /**
  * "New chat" picker. Only mutual follows can be messaged, so the candidate
@@ -10,15 +11,18 @@ import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
  * shell).
  */
 const NewChatDialog = ({ open, onOpenChange, onSelect }) => {
-  const { followings } = useSelector((store) => store.auth);
+  const { followings, user } = useSelector((store) => store.auth);
   const { onlineUsers } = useSelector((store) => store.chat);
   const [query, setQuery] = useState('');
+  // The shared demo account can message sample accounts only (server rule)
+  const demo = isDemoUser(user);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return followings || [];
-    return (followings || []).filter((u) => u?.username?.toLowerCase().includes(q));
-  }, [followings, query]);
+    const people = (followings || []).filter((u) => !demo || u?.isDemoPersona);
+    if (!q) return people;
+    return people.filter((u) => u?.username?.toLowerCase().includes(q));
+  }, [followings, query, demo]);
 
   const handleOpenChange = (next) => {
     if (!next) setQuery('');
@@ -39,6 +43,11 @@ const NewChatDialog = ({ open, onOpenChange, onSelect }) => {
             className='h-9 focus-visible:ring-transparent'
           />
         </div>
+        {demo && (
+          <p className='px-4 pt-2 text-xs text-zinc-500 dark:text-zinc-400'>
+            In the demo you can message the sample accounts.
+          </p>
+        )}
         <div className='overflow-y-auto max-h-[320px] py-1'>
           {filtered.length === 0 ? (
             <p className='text-sm text-zinc-500 dark:text-zinc-400 text-center py-6'>No people found.</p>

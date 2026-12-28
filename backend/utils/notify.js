@@ -1,12 +1,16 @@
 import { Notification } from "../models/notification.model.js";
 import { emitToUser, isUserOnline } from "../socket.io/socket.io.js";
 import { isPushEnabled, sendPushTo } from "./webPush.js";
+import { isSilentInDemo } from "../demo/registry.js";
 
 // Persist a notification and push it live if the recipient is online.
 // Never throws — a failed notification must not fail the triggering action.
 export const notify = async ({ recipient, sender, type, post = null, text = "" }) => {
   try {
     if (recipient.toString() === sender.toString()) return;
+    // Nothing the shared demo account does notifies real people, and sample
+    // accounts never receive notifications.
+    if (await isSilentInDemo(recipient, sender)) return;
     const notification = await Notification.create({ recipient, sender, type, post, text });
     await notification.populate({ path: "sender", select: "username profilePicture" });
 

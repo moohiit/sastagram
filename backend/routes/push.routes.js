@@ -2,6 +2,7 @@ import express from "express";
 import { isAuthenticated } from "../middlewares/isAuthenticated.js";
 import { PushSubscription } from "../models/pushSubscription.model.js";
 import { isPushEnabled } from "../utils/webPush.js";
+import { blockDemo } from "../middlewares/demoGuard.js";
 
 const router = express.Router();
 
@@ -18,7 +19,8 @@ router.get("/public-key", (req, res) => {
 });
 
 // Body is the browser's PushSubscription JSON: { endpoint, keys: { p256dh, auth } }
-router.post("/subscribe", isAuthenticated, async (req, res) => {
+// blockDemo: a visitor's browser must not receive the shared demo account's pushes
+router.post("/subscribe", isAuthenticated, blockDemo, async (req, res) => {
   try {
     const { endpoint, keys } = req.body || {};
     if (!endpoint || !keys?.p256dh || !keys?.auth) {

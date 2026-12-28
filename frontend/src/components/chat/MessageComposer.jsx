@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Loader2, Sparkles } from 'lucide-react';
 import { Input } from '../ui/input';
 import { addMessage, clearSeen, upsertConversation } from '@/redux/chatSlice';
+import { demoCannotMessage } from '@/lib/demo';
 
 const TYPING_THROTTLE_MS = 1000;
 const STOP_TYPING_IDLE_MS = 1500;
@@ -30,6 +31,8 @@ const MessageComposer = ({ selectedUser }) => {
   const lastTypingEmitRef = useRef(0);
   const stopTypingTimerRef = useRef(null);
   const receiverId = selectedUser?._id;
+  // Server rule: the shared demo account can message sample accounts only
+  const demoBlocked = demoCannotMessage(user, selectedUser);
 
   const emitStopTyping = useCallback(() => {
     if (stopTypingTimerRef.current) {
@@ -177,7 +180,8 @@ const MessageComposer = ({ selectedUser }) => {
           onChange={handleChange}
           onKeyDown={handleKeyDown}
           type='text'
-          placeholder='Message…'
+          disabled={demoBlocked}
+          placeholder={demoBlocked ? 'In the demo you can message the sample accounts' : 'Message…'}
           className='flex-1 border-none h-8 px-2 focus-visible:ring-transparent focus-visible:ring-offset-0'
         />
         <button

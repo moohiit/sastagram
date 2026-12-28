@@ -2,7 +2,6 @@ import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import { User } from "../models/user.model.js";
 import bcrypt from "bcryptjs";
-import getDataUri from "../utils/datauri.js";
 import cloudinary from "../utils/cloudinary.js";
 import { Post } from "../models/post.model.js";
 import { Follow } from "../models/follow.model.js";
@@ -15,6 +14,8 @@ import { Message } from "../models/message.model.js";
 import { Conversation } from "../models/conversation.model.js";
 import { PushSubscription } from "../models/pushSubscription.model.js";
 import { notify } from "../utils/notify.js";
+import { refuseDemo } from "../middlewares/demoGuard.js";
+import { syncDemoWorld } from "../demo/world.js";
 
 // Either direction of a block makes the pair invisible to each other
 export const isBlockedEitherWay = async (a, b) => {
@@ -122,64 +123,92 @@ export const login = async (req, res) => {
       });
     }
     //Check if the user is exists
-    let user = await User.findOne({ email });
+    const user = await User.findOne({ email });
     if (!user) {
       return res.status(404).json({
         message: "User not found",
         success: false,
       });
     }
-    // Compare the user Password
-    const isPasswordMatch = await bcrypt.compare(password, user.password);
+    // Compare the user Password. The demo account and the sample accounts
+    // have no usable password and are never entered through this route.
+    const isPasswordMatch =
+      !user.isDemo && !user.isDemoPersona && (await bcrypt.compare(password, user.password));
     if (!isPasswordMatch) {
       return res.status(401).json({
         message: "Incorrect Email or Password",
         success: false,
       });
     }
-
-    // Single query instead of one findById per post (N+1). Social graph is
-    // read from the Follow collection (Stage 2).
-    const [populatedPosts, followers, following] = await Promise.all([
-      Post.find({ author: user._id })
-        .sort({ _id: -1 })
-        .populate({ path: "author", select: "username profilePicture" }),
-      getFollowerIds(user._id),
-      getFollowingIds(user._id),
-    ]);
-
-    user = {
-      _id: user._id,
-      username: user.username,
-      email: user.email,
-      profilePicture: user.profilePicture,
-      bio: user.bio,
-      followers,
-      following,
-      posts: populatedPosts,
-      bookmarks: user.bookmarks,
-    };
-    // Generate the jwt token
-    const token = await jwt.sign({ userId: user._id }, process.env.JWT_SECRET, {
-      expiresIn: "1d",
-    });
-    return res
-      .cookie("token", token, {
-        httpOnly: true,
-        sameSite: "strict",
-        secure: process.env.NODE_ENV === "production",
-        maxAge: 1 * 24 * 60 * 60 * 1000,
-      })
-      .json({
-        message: `Welcome back ${user.username}`,
-        success: true,
-        user,
-      });
+    return await sendSession(res, user);
   } catch (error) {
     console.error(error);
     return res.status(500).json({
       success: false,
       message: "Internal server error",
+    });
+  }
+};
+
+// Shared by login and demo login: build the session user, sign the JWT and
+// set the auth cookie. `demo` marks the token so the guards in
+// middlewares/demoGuard.js know the caller without a database lookup.
+const sendSession = async (res, account, { demo = false } = {}) => {
+  // Single query instead of one findById per post (N+1). Social graph is
+  // read from the Follow collection (Stage 2).
+  const [populatedPosts, followers, following] = await Promise.all([
+    Post.find({ author: account._id })
+      .sort({ _id: -1 })
+      .populate({ path: "author", select: "username profilePicture" }),
+    getFollowerIds(account._id),
+    getFollowingIds(account._id),
+  ]);
+
+  const user = {
+    _id: account._id,
+    username: account.username,
+    email: account.email,
+    profilePicture: account.profilePicture,
+    bio: account.bio,
+    followers,
+    following,
+    posts: populatedPosts,
+    bookmarks: account.bookmarks,
+    ...(demo ? { isDemo: true } : {}),
+  };
+  // Generate the jwt token
+  const token = await jwt.sign(
+    { userId: user._id, ...(demo ? { demo: true } : {}) },
+    process.env.JWT_SECRET,
+    { expiresIn: "1d" }
+  );
+  return res
+    .cookie("token", token, {
+      httpOnly: true,
+      sameSite: "strict",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 1 * 24 * 60 * 60 * 1000,
+    })
+    .json({
+      message: demo ? "Welcome to the demo" : `Welcome back ${user.username}`,
+      success: true,
+      user,
+      ...(demo ? { isDemo: true } : {}),
+    });
+};
+
+// POST /api/v1/user/demo-login — one-click demo. Makes sure the demo world
+// exists, puts the shared demo account back to its baseline (see
+// backend/demo/world.js) and then logs in exactly like a normal login.
+export const demoLogin = async (req, res) => {
+  try {
+    const { demo } = await syncDemoWorld();
+    return await sendSession(res, demo, { demo: true });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      success: false,
+      message: "The demo could not be started. Please try again.",
     });
   }
 };
@@ -374,6 +403,8 @@ export const getSuggestedUsers = async (req, res) => {
     const limit = Math.min(parseInt(req.query.limit, 10) || 8, 20);
     const suggestedUsers = await User.find({
       _id: { $nin: [...followingIds, req.id] },
+      // The shared demo account cannot be followed, so never suggest it
+      isDemo: { $ne: true },
     })
       .select("username profilePicture bio")
       .limit(limit);
@@ -433,6 +464,11 @@ export const followOrUnfollow = async (req, res) => {
         success: false,
       });
     }
+    // The shared demo account never gains followers, so what visitors post
+    // with it stays invisible to everyone else.
+    if (userToFollowOrUnfollow.isDemo) {
+      return refuseDemo(res, "This is the shared demo account, so it cannot be followed.");
+    }
     // Stage 2: the Follow collection is the read source of truth
     const isFollowing = Boolean(
       await Follow.exists({
@@ -440,6 +476,14 @@ export const followOrUnfollow = async (req, res) => {
         following: userToFollowOrUnfollowId,
       })
     );
+    // The demo account follows public accounts only: an accepted request
+    // would show a private person's posts to every visitor.
+    if (req.isDemo && !isFollowing && userToFollowOrUnfollow.isPrivate) {
+      return refuseDemo(
+        res,
+        "Follow requests are switched off in the demo. Create a free account to try them."
+      );
+    }
     // Private accounts: following goes through a request. A pending request
     // toggles off (cancel) on a second tap.
     if (!isFollowing && userToFollowOrUnfollow.isPrivate) {
@@ -542,7 +586,8 @@ const getFollowEdges = async (req, res, edgeField, populateField, responseKey) =
     const edges = await Follow.find(query)
       .sort({ _id: -1 })
       .limit(limit + 1)
-      .populate(populateField, "username profilePicture bio");
+      // isDemoPersona lets the client mark sample accounts (demo sandbox)
+      .populate(populateField, "username profilePicture bio isDemoPersona");
     const hasMore = edges.length > limit;
     if (hasMore) edges.pop();
     return res.status(200).json({

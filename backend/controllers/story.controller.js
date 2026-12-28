@@ -6,6 +6,9 @@ import { Message } from "../models/message.model.js";
 import { Conversation, conversationKey } from "../models/conversation.model.js";
 import { getFollowingIds, isBlockedEitherWay } from "./user.controller.js";
 import { emitToUser } from "../socket.io/socket.io.js";
+import { User } from "../models/user.model.js";
+import { refuseDemo } from "../middlewares/demoGuard.js";
+import { DEMO_UPLOAD_TAG, isSeedMediaUrl } from "../demo/media.js";
 
 // Add new Story controller
 export const addNewStory = async (req, res) => {
@@ -31,7 +34,11 @@ export const addNewStory = async (req, res) => {
       image.mimetype
     };base64,${optimizedImageBuffer.toString("base64")}`;
     // Upload image to cloudinary
-    const cloudResponse = await cloudinary.uploader.upload(imageUri);
+    // Uploads by the shared demo account are tagged (see post.controller.js)
+    const cloudResponse = await cloudinary.uploader.upload(
+      imageUri,
+      req.isDemo ? { tags: [DEMO_UPLOAD_TAG] } : {}
+    );
     if (!cloudResponse) {
       return res.status(500).json({
         message: "Error uploading image to cloudinary",
@@ -196,7 +203,7 @@ export const deleteStory = async (req, res) => {
     // Delete the image from Cloudinary (public_id = last URL segment sans extension)
     try {
       const publicId = story.image.split("/").pop().split(".")[0];
-      if (publicId) await cloudinary.uploader.destroy(publicId);
+      if (publicId && !isSeedMediaUrl(story.image)) await cloudinary.uploader.destroy(publicId);
     } catch (e) {
       console.error("Cloudinary cleanup failed:", e.message);
     }
@@ -240,6 +247,17 @@ export const replyToStory = async (req, res) => {
     }
     if (await isBlockedEitherWay(userId, authorId)) {
       return res.status(403).json({ success: false, message: "You cannot message this user" });
+    }
+    // A story reply is a direct message, so the demo rules for messages apply
+    const author = await User.findById(authorId).select("isDemo isDemoPersona");
+    if (author?.isDemo || (author?.isDemoPersona && !req.isDemo)) {
+      return refuseDemo(res, "This is a sample account and does not read messages.");
+    }
+    if (req.isDemo && !author?.isDemoPersona) {
+      return refuseDemo(
+        res,
+        "In the demo you can message the sample accounts only. Create a free account to message anyone."
+      );
     }
 
     // Same conversation-upsert flow as a direct message

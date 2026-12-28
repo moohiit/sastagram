@@ -18,8 +18,19 @@ const userSchema = new mongoose.Schema(
     isPrivate: { type: Boolean, default: false },
     // Users this account has blocked (small list; never exposed to others)
     blocked: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+    // Demo sandbox (backend/demo/): the one shared demo account, and the
+    // fictional sample accounts around it. Only the demo-login flow sets
+    // these; neither kind of account can be logged into with a password.
+    isDemo: { type: Boolean },
+    isDemoPersona: { type: Boolean },
+    // Stable key that maps a seeded account to its definition in seedData.js
+    demoKey: { type: String, select: false },
   },
   { timestamps: true }
 );
+
+// Sparse: only the handful of demo-world accounts are indexed
+userSchema.index({ isDemo: 1 }, { sparse: true });
+userSchema.index({ isDemoPersona: 1 }, { sparse: true });
 
 export const User = mongoose.model("User", userSchema);

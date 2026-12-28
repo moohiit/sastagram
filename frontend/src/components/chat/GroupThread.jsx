@@ -7,6 +7,7 @@ import { ChevronLeft, Loader2, LogOut, Users } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { Input } from '../ui/input';
 import useSocket from '@/hooks/useSocket';
+import { DEMO_HINT, isDemoUser } from '@/lib/demo';
 
 // Self-contained group chat thread: history + composer + live updates.
 // State is local (not redux) — the DM slice stays untouched.
@@ -192,10 +193,12 @@ const GroupThread = ({ groupId, onBack, onLeft }) => {
             {group?.participants?.map((p) => p.username).join(', ')}
           </p>
         </div>
+        {/* The shared demo account cannot leave its seeded group (server rule) */}
         <button
           onClick={leave}
-          title='Leave group'
-          className='p-1.5 text-zinc-500 dark:text-zinc-400 hover:text-red-500 cursor-pointer'
+          disabled={isDemoUser(user)}
+          title={isDemoUser(user) ? DEMO_HINT : 'Leave group'}
+          className='p-1.5 text-zinc-500 dark:text-zinc-400 hover:text-red-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-zinc-500'
         >
           <LogOut size={18} />
         </button>

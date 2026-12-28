@@ -7,6 +7,7 @@ import { cdn } from '@/lib/cdn'
 import { updatePostById, removePostById, setPostLiked } from '@/redux/postSlice'
 import { setAuthUser } from '@/redux/authSlice'
 import useRequireLogin from '@/hooks/useRequireLogin'
+import { isDemoUser } from '@/lib/demo'
 import CommentDialog from './CommentDialog'
 import PostHeader from './feed/PostHeader'
 import PostActions from './feed/PostActions'
@@ -39,6 +40,8 @@ function Post({ post }) {
   const bookmarked = user?.bookmarks?.includes(post._id)
   const isOwn = user?._id === post?.author?._id
   const isFollowing = user?.following?.includes(post?.author?._id)
+  // The shared demo account may comment on its own posts only (server rule)
+  const demoCommentsOff = isDemoUser(user) && !isOwn
 
   const lastTapRef = useRef(0)
   const burstTimerRef = useRef(null)
@@ -292,6 +295,7 @@ function Post({ post }) {
           type='text'
           value={comment}
           readOnly={!user}
+          disabled={demoCommentsOff}
           onFocus={(e) => {
             if (!user) {
               e.target.blur()
@@ -302,7 +306,13 @@ function Post({ post }) {
           onKeyDown={(e) => {
             if (e.key === 'Enter') addCommentHandler()
           }}
-          placeholder={user ? 'Add a comment...' : 'Log in to comment'}
+          placeholder={
+            demoCommentsOff
+              ? 'In the demo you can comment on your own posts'
+              : user
+                ? 'Add a comment...'
+                : 'Log in to comment'
+          }
           className='flex-1 outline-none text-sm text-zinc-900 dark:text-gray-100 placeholder:text-zinc-500 bg-transparent'
         />
         {comment.trim() && (

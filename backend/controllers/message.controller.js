@@ -6,6 +6,11 @@ import { emitToUser, isUserOnline } from "../socket.io/socket.io.js";
 import { User } from "../models/user.model.js";
 import { isBlockedEitherWay } from "./user.controller.js";
 import { isPushEnabled, sendPushTo } from "../utils/webPush.js";
+import { refuseDemo } from "../middlewares/demoGuard.js";
+
+const SAMPLE_ACCOUNT_MESSAGE = "This is a sample account and does not read messages.";
+const DEMO_MESSAGE_RULE =
+  "In the demo you can message the sample accounts only. Create a free account to message anyone.";
 
 // Shared-post population shape used everywhere a message is returned.
 const POST_POPULATE = {
@@ -28,9 +33,18 @@ export const sendMessage = async (req, res) => {
         .status(400)
         .json({ success: false, message: "You cannot message yourself" });
     }
-    const recipientExists = await User.exists({ _id: recieverId });
-    if (!recipientExists) {
+    const recipient = await User.findById(recieverId).select("isDemo isDemoPersona");
+    if (!recipient) {
       return res.status(404).json({ success: false, message: "Recipient not found" });
+    }
+    // Demo rules (middlewares/demoGuard.js): nobody messages the shared demo
+    // account, real accounts do not message sample accounts, and the demo
+    // account messages sample accounts only.
+    if (recipient.isDemo || (recipient.isDemoPersona && !req.isDemo)) {
+      return refuseDemo(res, SAMPLE_ACCOUNT_MESSAGE);
+    }
+    if (req.isDemo && !recipient.isDemoPersona) {
+      return refuseDemo(res, DEMO_MESSAGE_RULE);
     }
     if (await isBlockedEitherWay(senderId, recieverId)) {
       return res.status(403).json({ success: false, message: "You cannot message this user" });
@@ -319,7 +333,9 @@ export const getConversations = async (req, res) => {
           from: "users",
           localField: "_id",
           foreignField: "_id",
-          pipeline: [{ $project: { username: 1, profilePicture: 1, lastActiveAt: 1 } }],
+          pipeline: [
+            { $project: { username: 1, profilePicture: 1, lastActiveAt: 1, isDemoPersona: 1 } },
+          ],
           as: "user",
         },
       },
@@ -371,6 +387,10 @@ export const createGroup = async (req, res) => {
     const found = await User.countDocuments({ _id: { $in: ids } });
     if (found !== ids.length) {
       return res.status(404).json({ success: false, message: "Some users were not found" });
+    }
+    // The demo account and the sample accounts stay out of real group chats
+    if (await User.exists({ _id: { $in: ids }, $or: [{ isDemo: true }, { isDemoPersona: true }] })) {
+      return refuseDemo(res, SAMPLE_ACCOUNT_MESSAGE);
     }
     const group = await Conversation.create({
       isGroup: true,
@@ -532,8 +552,12 @@ export const addGroupMember = async (req, res) => {
     if (!mongoose.isValidObjectId(userId)) {
       return res.status(400).json({ success: false, message: "Invalid user id" });
     }
-    if (!(await User.exists({ _id: userId }))) {
+    const newMember = await User.findById(userId).select("isDemo isDemoPersona");
+    if (!newMember) {
       return res.status(404).json({ success: false, message: "User not found" });
+    }
+    if (newMember.isDemo || newMember.isDemoPersona) {
+      return refuseDemo(res, SAMPLE_ACCOUNT_MESSAGE);
     }
     if (group.participants.length >= GROUP_MAX_MEMBERS) {
       return res.status(400).json({ success: false, message: `Groups are capped at ${GROUP_MAX_MEMBERS} members` });

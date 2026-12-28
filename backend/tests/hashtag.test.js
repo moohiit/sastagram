@@ -63,13 +63,17 @@ describe('@mentions in comments', () => {
       .send({ text: 'ping @tagfriend' });
     expect(res.status).toBe(201);
 
-    // notifyMentions is fire-and-forget — give it a beat to land
-    await new Promise((r) => setTimeout(r, 200));
-    const notif = await Notification.findOne({
-      recipient: mentioned.user._id,
-      type: 'mention',
-      post: post._id,
-    });
+    // notifyMentions is fire-and-forget — poll until it lands (a fixed
+    // pause was too short on a busy machine)
+    let notif = null;
+    for (let attempt = 0; attempt < 60 && !notif; attempt += 1) {
+      await new Promise((r) => setTimeout(r, 50));
+      notif = await Notification.findOne({
+        recipient: mentioned.user._id,
+        type: 'mention',
+        post: post._id,
+      });
+    }
     expect(notif).not.toBeNull();
     expect(notif.sender.toString()).toBe(author.user._id.toString());
   });

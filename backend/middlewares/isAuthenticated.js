@@ -18,6 +18,8 @@ export const isAuthenticated = async (req, res, next) => {
       })
     }
     req.id = decoded.userId;
+    // Only demo login issues tokens with this claim (see middlewares/demoGuard.js)
+    req.isDemo = decoded.demo === true;
     next();
   } catch (error) {
     // jwt.verify throws on invalid/expired tokens — that's a 401, not a 500
@@ -36,6 +38,7 @@ export const optionalAuth = (req, res, next) => {
     if (token) {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
       req.id = decoded.userId;
+      req.isDemo = decoded.demo === true;
     }
   } catch {
     // invalid/expired token — treat as guest

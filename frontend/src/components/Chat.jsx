@@ -105,7 +105,7 @@ function Chat() {
   const threadOpen = !!selectedUser || !!groupId;
 
   return (
-    <div className='flex h-[calc(100dvh-7.5rem)] md:h-[100dvh]'>
+    <div className='flex h-[calc(100dvh-7.5rem-var(--demo-banner-h,0px))] md:h-[calc(100dvh-var(--demo-banner-h,0px))]'>
       {/* Conversation list — full-screen below md, fixed column on md+ */}
       <aside
         className={`${threadOpen ? 'hidden md:flex' : 'flex'} w-full md:w-[340px] lg:w-[380px] shrink-0 flex-col border-r border-zinc-200 dark:border-zinc-800`}

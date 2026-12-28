@@ -26,6 +26,25 @@ const Login = () => {
   const [input, setInput] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
+
+  // One-click demo: the server resets the shared demo account and logs in
+  const demoHandler = async () => {
+    try {
+      setDemoLoading(true);
+      const response = await axios.post('/api/v1/user/demo-login', {}, { withCredentials: true });
+      if (response.data.success) {
+        dispatch(setAuthUser(response.data.user));
+        navigate('/');
+        toast.success(response.data.message);
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error(error.response?.data?.message || 'The demo could not be started. Please try again.');
+    } finally {
+      setDemoLoading(false);
+    }
+  };
 
   const validate = () => {
     const next = {};
@@ -112,7 +131,7 @@ const Login = () => {
             </div>
             <Button
               type='submit'
-              disabled={loading}
+              disabled={loading || demoLoading}
               className='mt-2 ig-gradient font-semibold text-white hover:opacity-90 transition-opacity'
             >
               {loading ? (
@@ -125,6 +144,31 @@ const Login = () => {
               )}
             </Button>
           </form>
+          <div className='my-5 flex items-center gap-3 text-xs font-semibold uppercase text-zinc-500'>
+            <span className='h-px flex-1 bg-zinc-200 dark:bg-zinc-800' />
+            or
+            <span className='h-px flex-1 bg-zinc-200 dark:bg-zinc-800' />
+          </div>
+          <Button
+            type='button'
+            variant='outline'
+            onClick={demoHandler}
+            disabled={loading || demoLoading}
+            className='w-full font-semibold text-zinc-900 dark:text-gray-100'
+          >
+            {demoLoading ? (
+              <>
+                <Loader2 className='mr-2 h-4 w-4 animate-spin' />
+                Preparing the demo...
+              </>
+            ) : (
+              'Try the demo'
+            )}
+          </Button>
+          <p className='mt-3 text-center text-xs leading-relaxed text-zinc-500 dark:text-zinc-400'>
+            No sign-up. Look around with a sample account; anything you post there is private
+            and is wiped for the next visitor.
+          </p>
         </div>
         <div className='rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-black p-4 text-center text-sm text-zinc-900 dark:text-gray-100'>
           Don't have an account?{' '}

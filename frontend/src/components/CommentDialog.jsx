@@ -11,6 +11,7 @@ import { timeAgo } from '@/lib/utils'
 import { updatePostById } from '@/redux/postSlice'
 import RichText from './feed/RichText'
 import useRequireLogin from '@/hooks/useRequireLogin'
+import { isDemoUser } from '@/lib/demo'
 
 // Instagram-style comments dialog: image left / thread right on desktop,
 // stacked on mobile. Keeps redux feed state in sync; also works for posts
@@ -27,6 +28,8 @@ function CommentDialog({ open, setOpen, post }) {
 
   const [comment, setComment] = useState('')
   const [replyTo, setReplyTo] = useState(null) // comment being replied to
+  // The shared demo account may comment on its own posts only (server rule)
+  const demoCommentsOff = isDemoUser(user) && post.author?._id !== user._id
 
   // The feed only carries a capped comment preview — load the full thread
   // when the dialog opens.
@@ -230,7 +233,7 @@ function CommentDialog({ open, setOpen, post }) {
                         {(cmnt.likesCount ?? 0) > 0 && (
                           <span>{cmnt.likesCount} {cmnt.likesCount === 1 ? 'like' : 'likes'}</span>
                         )}
-                        {user && (
+                        {user && !demoCommentsOff && (
                           <button
                             onClick={() => {
                               setReplyTo(cmnt)
@@ -295,6 +298,7 @@ function CommentDialog({ open, setOpen, post }) {
                 type='text'
                 value={comment}
                 readOnly={!user}
+                disabled={demoCommentsOff}
                 onFocus={(e) => {
                   if (!user) {
                     e.target.blur()
@@ -305,7 +309,13 @@ function CommentDialog({ open, setOpen, post }) {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') sendComment()
                 }}
-                placeholder={user ? 'Add a comment...' : 'Log in to comment'}
+                placeholder={
+                  demoCommentsOff
+                    ? 'In the demo you can comment on your own posts'
+                    : user
+                      ? 'Add a comment...'
+                      : 'Log in to comment'
+                }
                 className='flex-1 outline-none text-sm text-zinc-900 dark:text-gray-100 placeholder:text-zinc-500 bg-transparent'
               />
               <button

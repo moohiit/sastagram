@@ -1,19 +1,25 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, Link } from 'react-router-dom';
-import { Loader2, Lock, ShieldOff, Trash2, KeyRound } from 'lucide-react';
+import { Loader2, Lock, LogOut, ShieldOff, Trash2, KeyRound } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { resetApp } from '@/redux/store';
+import useLogout from '@/hooks/useLogout';
+import { DEMO_HINT, isDemoUser } from '@/lib/demo';
 
-// /settings — password change, private-account toggle, blocked users,
-// account deletion.
+// /settings — private-account toggle, password change, blocked users, log out
+// and account deletion. The shared demo account cannot change its privacy or
+// password or delete itself (the server refuses), so those controls are off.
 function Settings() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const logout = useLogout();
+  const { user } = useSelector((store) => store.auth);
+  const demo = isDemoUser(user);
 
   const [isPrivate, setIsPrivate] = useState(null); // null = loading
   const [blocked, setBlocked] = useState([]);
@@ -112,6 +118,13 @@ function Settings() {
     <div className='w-full max-w-[470px] mx-auto px-4 py-6 flex flex-col gap-4'>
       <h1 className='text-xl font-bold text-zinc-900 dark:text-gray-100'>Settings</h1>
 
+      {demo && (
+        <p className='rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100'>
+          This is the shared demo account, so its privacy, password and deletion are locked.
+          Create a free account to try them.
+        </p>
+      )}
+
       {/* Privacy */}
       <section className={sectionClass}>
         <div className='flex items-center justify-between gap-4'>
@@ -129,7 +142,8 @@ function Settings() {
             type='button'
             role='switch'
             aria-checked={Boolean(isPrivate)}
-            disabled={isPrivate === null}
+            disabled={isPrivate === null || demo}
+            title={demo ? DEMO_HINT : undefined}
             onClick={togglePrivacy}
             className={`relative h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer ${
               isPrivate ? 'bg-blue-500' : 'bg-zinc-300 dark:bg-zinc-700'
@@ -157,6 +171,8 @@ function Settings() {
             value={passwords.current}
             onChange={(e) => setPasswords((p) => ({ ...p, current: e.target.value }))}
             autoComplete='current-password'
+            disabled={demo}
+            title={demo ? DEMO_HINT : undefined}
           />
           <Input
             type='password'
@@ -164,10 +180,12 @@ function Settings() {
             value={passwords.next}
             onChange={(e) => setPasswords((p) => ({ ...p, next: e.target.value }))}
             autoComplete='new-password'
+            disabled={demo}
+            title={demo ? DEMO_HINT : undefined}
           />
           <Button
             type='submit'
-            disabled={changing || !passwords.current || !passwords.next}
+            disabled={demo || changing || !passwords.current || !passwords.next}
             className='bg-blue-500 hover:bg-blue-600 h-9 mt-1'
           >
             {changing ? <Loader2 className='h-4 w-4 animate-spin' /> : 'Update password'}
@@ -207,6 +225,21 @@ function Settings() {
         )}
       </section>
 
+      {/* Log out — the only logout control on phones, where the sidebar is hidden */}
+      <section className={sectionClass}>
+        <div className='flex items-center justify-between gap-4'>
+          <div className='flex items-center gap-2'>
+            <LogOut size={18} className='text-zinc-500 dark:text-zinc-400' />
+            <p className='text-sm font-semibold text-zinc-900 dark:text-gray-100'>
+              Logged in as {user?.username}
+            </p>
+          </div>
+          <Button variant='secondary' className='h-9 font-semibold' onClick={() => logout()}>
+            Log out
+          </Button>
+        </div>
+      </section>
+
       {/* Danger zone */}
       <section className={`${sectionClass} border-red-900/60`}>
         <div className='flex items-center gap-2 mb-2'>
@@ -221,6 +254,8 @@ function Settings() {
           <Button
             variant='secondary'
             className='h-9 text-red-500 font-semibold'
+            disabled={demo}
+            title={demo ? DEMO_HINT : undefined}
             onClick={() => setConfirmingDelete(true)}
           >
             Delete my account

@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import { setAuthUser } from '@/redux/authSlice';
 import { cdn } from '@/lib/cdn';
+import { DEMO_HINT, isDemoUser } from '@/lib/demo';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Button } from './ui/button';
 import { Textarea } from './ui/textarea';
@@ -25,6 +26,8 @@ const EditProfile = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const [loading, setLoading] = useState(false);
+  // The shared demo account keeps its profile (the server refuses edits)
+  const demo = isDemoUser(user);
   const [preview, setPreview] = useState(null); // object URL for a newly chosen photo
   const [input, setInput] = useState({
     profilePicture: null, // File — only appended when the user picks a new photo
@@ -86,6 +89,12 @@ const EditProfile = () => {
   return (
     <div className='mx-auto w-full max-w-[470px] px-4 py-6'>
       <h1 className='mb-4 text-xl font-bold text-zinc-900 dark:text-gray-100'>Edit profile</h1>
+      {demo && (
+        <p className='mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100'>
+          The shared demo account keeps its photo and bio. Create a free account to edit a
+          profile of your own.
+        </p>
+      )}
       <section className='flex flex-col gap-6 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-black p-4'>
         {/* Avatar + change photo */}
         <div className='flex items-center justify-between gap-3 rounded-lg bg-zinc-100 dark:bg-zinc-900 p-4'>
@@ -117,6 +126,8 @@ const EditProfile = () => {
           />
           <Button
             onClick={() => fileRef.current?.click()}
+            disabled={demo}
+            title={demo ? DEMO_HINT : undefined}
             className='h-8 shrink-0 bg-blue-500 font-semibold text-white hover:bg-blue-600'
           >
             Change photo
@@ -133,6 +144,7 @@ const EditProfile = () => {
             value={input.bio}
             onChange={e => setInput(prev => ({ ...prev, bio: e.target.value }))}
             placeholder='Tell people about yourself'
+            disabled={demo}
             className='mt-1 focus-visible:ring-transparent'
           />
         </div>
@@ -161,7 +173,8 @@ const EditProfile = () => {
         <div className='flex justify-end'>
           <Button
             onClick={editProfileHandler}
-            disabled={loading}
+            disabled={loading || demo}
+            title={demo ? DEMO_HINT : undefined}
             className='h-8 bg-blue-500 font-semibold text-white hover:bg-blue-600'
           >
             {loading ? (

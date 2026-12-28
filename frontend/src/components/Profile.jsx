@@ -3,9 +3,11 @@ import axios from 'axios';
 import { toast } from 'sonner';
 import { useSelector } from 'react-redux';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Bookmark, Grid3x3, Lock, Settings as SettingsIcon, ShieldOff } from 'lucide-react';
+import { Bookmark, Grid3x3, Lock, LogOut, Settings as SettingsIcon, ShieldOff } from 'lucide-react';
 import useGetUserProfile from '@/hooks/useGetUserProfile';
 import useRequireLogin from '@/hooks/useRequireLogin';
+import useLogout from '@/hooks/useLogout';
+import { DEMO_HINT, demoCannotMessage, isDemoUser } from '@/lib/demo';
 import { cdn } from '@/lib/cdn';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Button } from './ui/button';
@@ -19,6 +21,7 @@ const Profile = () => {
   const { userProfile, user } = useSelector(store => store.auth);
   const requireLogin = useRequireLogin();
   const navigate = useNavigate();
+  const logout = useLogout();
   const [activeTab, setActiveTab] = useState('posts');
 
   const blockHandler = async () => {
@@ -43,6 +46,14 @@ const Profile = () => {
   }, [userId]);
 
   if (isLoading) return <ProfileSkeleton />;
+
+  // Demo sandbox: the shared demo account takes no followers or messages,
+  // sample accounts take no messages, and the demo account itself can only
+  // message sample accounts and never sends follow requests.
+  const isSample = Boolean(userProfile.isDemo || userProfile.isDemoPersona);
+  const canMessage = isDemoUser(user) ? !demoCannotMessage(user, userProfile) : !isSample;
+  const demoCannotRequest =
+    isDemoUser(user) && userProfile.isPrivate && !user?.following?.includes(userProfile._id);
 
   const postsToDisplay =
     activeTab === 'saved' && isOwnProfile ? userProfile.bookmarks : userProfile.posts;
@@ -84,23 +95,50 @@ const Profile = () => {
                     <SettingsIcon size={16} />
                   </Button>
                 </Link>
+                {/* Phones have no sidebar, so the logout control lives here */}
+                <Button
+                  variant='secondary'
+                  title='Log out'
+                  aria-label='Log out'
+                  className='h-8 px-2 md:hidden'
+                  onClick={() => logout()}
+                >
+                  <LogOut size={16} />
+                </Button>
               </div>
             ) : (
               <div className='flex items-center gap-2'>
-                <FollowButton
-                  userId={userProfile._id}
-                  initialRequested={Boolean(userProfile.requestedByMe)}
-                />
-                <Link
-                  to={`/chat/${userProfile._id}`}
-                  onClick={(e) => {
-                    if (!requireLogin()) e.preventDefault();
-                  }}
-                >
-                  <Button variant='secondary' className='h-8 font-semibold'>
-                    Message
+                {userProfile.isDemo ? (
+                  <span className='rounded-md bg-zinc-100 px-2 py-1 text-xs font-semibold text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300'>
+                    Shared demo account
+                  </span>
+                ) : demoCannotRequest ? (
+                  <Button variant='secondary' className='h-8 font-semibold' disabled title={DEMO_HINT}>
+                    Follow
                   </Button>
-                </Link>
+                ) : (
+                  <FollowButton
+                    userId={userProfile._id}
+                    initialRequested={Boolean(userProfile.requestedByMe)}
+                  />
+                )}
+                {canMessage && (
+                  <Link
+                    to={`/chat/${userProfile._id}`}
+                    onClick={(e) => {
+                      if (!requireLogin()) e.preventDefault();
+                    }}
+                  >
+                    <Button variant='secondary' className='h-8 font-semibold'>
+                      Message
+                    </Button>
+                  </Link>
+                )}
+                {userProfile.isDemoPersona && (
+                  <span className='rounded-md bg-zinc-100 px-2 py-1 text-xs font-semibold text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300'>
+                    Sample account
+                  </span>
+                )}
                 {user && (
                   <Button
                     variant='secondary'
