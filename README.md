@@ -1,189 +1,224 @@
-# SastaGram 📸
+# SastaGram
 
-<!-- Replace moohiit/sastagram with the GitHub repository slug once pushed -->
+An Instagram-style social app with photo and video posts, stories, polls and real-time chat, built with React, Express, Socket.io and MongoDB.
+
+**Live:** https://sastagram.mohitpatel.org
+
+**Try the demo:** open the live site, go to **Log in** and press **Try the demo**. No sign-up. You are logged in to a shared sample account that already has a feed, stories, chats and notifications. Anything you post there is private and is wiped for the next visitor.
+
 [![CI](https://github.com/moohiit/sastagram/actions/workflows/ci.yml/badge.svg)](https://github.com/moohiit/sastagram/actions/workflows/ci.yml)
 
-A MERN-stack Instagram-style social platform with photo posts, likes, comments, bookmarks, follow system, and real-time chat and notifications powered by Socket.io.
+| Feed and stories | Chat | Explore |
+|---|---|---|
+| ![Home feed with stories](docs/screenshots/feed.jpg) | ![A chat with a shared post](docs/screenshots/chat.jpg) | ![Explore grid of photos and a video](docs/screenshots/explore.jpg) |
 
-**Live demo:** https://sastagram.mohitpatel.org/
+The pictures show the demo account and its sample accounts.
 
 ---
 
 ## Features
 
-### Posts & Feed
-- Create photo posts with captions (image processed with Sharp, hosted on Cloudinary)
-- Home feed of posts with like / dislike, comments, and bookmarks
-- Explore view and per-user post grid
-- Delete your own posts
+### Posts and feed
+- Photo posts (JPEG, PNG, WEBP, GIF up to 10 MB, resized with Sharp) and video posts (MP4, MOV, WEBM up to 50 MB), stored on Cloudinary
+- Captions with `#hashtags` (tag pages at `/tags/:tag`) and `@mentions` (the mentioned user is notified)
+- Polls on posts: 2 to 4 options, one vote each, changeable, with live results
+- Likes, bookmarks, caption editing, deleting your own posts
+- Comments with one level of replies, comment likes and deletion by the comment author or the post owner
+- Home feed with cursor pagination, an Explore page ranked by recent engagement, and a page per post with a shareable link
+- Search for accounts and for posts
 
-### Social
-- Follow / unfollow users
-- Followers and following lists
-- Suggested users sidebar
-- User search and public profiles
-- Edit profile (bio, gender, profile picture upload)
+### Stories
+- Photo stories that disappear after 24 hours, with a ring that shows what you have not seen yet
+- Replies and quick emoji reactions, which arrive as direct messages with a snapshot of the story
 
-### Real-time (Socket.io)
-- One-to-one chat with instant message delivery
-- Online users presence indicator
-- Live notifications when someone likes or comments on your post
+### Accounts
+- Sign up, log in and log out with a JWT in an httpOnly cookie
+- Profiles with photo and bio, follower and following lists, suggested accounts
+- Private accounts with follow requests, blocking, password change and account deletion
+- Guests can browse the feed, Explore, search, profiles, post pages and hashtags without logging in
+- Light and dark theme
 
-### Auth
-- Register / login / logout with JWT stored in an httpOnly cookie
-- Protected routes on both API (auth middleware) and frontend (route guards)
-- Persistent client session via Redux Persist
+### Chat and notifications (Socket.io)
+- One-to-one chat with typing indicators, "Seen" receipts, unread counts, online and last-active status
+- Emoji reactions on messages, unsend, and sharing a post into a chat
+- Group chats: create a group, leave it (the admin role passes on), unread badges, typing indicators, sharing posts
+- Notifications for likes, comments, follows, follow requests and mentions, stored and delivered live
+- Optional web push notifications (service worker and VAPID keys)
+
+### Optional AI features (Google Gemini)
+Hidden automatically when `GEMINI_API_KEY` is not set.
+- Caption suggestions for a photo in three styles
+- Alt text written for each uploaded photo
+- Semantic post search and "More like this" (needs MongoDB Atlas Vector Search; falls back to text search and shared hashtags)
+- A warning before posting a comment that looks hurtful
+- Suggested replies in chat
+
+### For developers and operators
+- Public read-only API at `/api/public/v1` with Swagger docs at `/api/public/docs` (60 requests per minute per IP)
+- One-click demo: `POST /api/v1/user/demo-login` creates a set of fictional sample accounts on first use, resets the shared demo account to its baseline and logs in. The demo account is private, cannot be followed or messaged, and cannot change its password or profile
+- `/healthz` answers 503 while MongoDB is not connected
+- Optional error reporting to a webhook (`ERROR_WEBHOOK_URL`)
+- Optional Redis adapter so Socket.io works across several server instances
+- Rate limits on login, sign-up, demo login, the API, the public API and the AI endpoints
 
 ---
 
-## Tech Stack
+## Tech stack
 
 | Layer | Technologies |
 |---|---|
-| Frontend | React 18, Vite, Redux Toolkit + Redux Persist, React Router 6, Tailwind CSS, shadcn/ui (Radix UI), Axios, Socket.io Client, Sonner (toasts) |
-| Backend | Node.js, Express, Socket.io, Multer + Sharp (image processing), Cloudinary (media storage) |
-| Database | MongoDB with Mongoose |
-| Auth | JWT, bcryptjs, httpOnly cookies |
+| Frontend | React 18.3, Vite 5.4, React Router 6.30, Redux Toolkit 2.2 with Redux Persist 6, Tailwind CSS 3.4, shadcn/ui components on Radix UI, Axios 1.23, Socket.io Client 4.8, Sonner |
+| Backend | Node.js 20.9 or newer, Express 4.22, Socket.io 4.8, Multer 1.4, Sharp 0.35, Cloudinary SDK 2.12, web-push 3.6, Swagger UI Express 5 |
+| Database | MongoDB with Mongoose 8.24 |
+| Auth and safety | jsonwebtoken 9, bcryptjs 2.4, Helmet 7, express-rate-limit 7, express-mongo-sanitize 2 |
+| Tests and CI | Vitest 4, Supertest 7, mongodb-memory-server 11, GitHub Actions |
 
 ---
 
-## Project Structure
+## Project structure
 
 ```
-instagram-clone/
+sastagram/
 ├── backend/
-│   ├── controllers/     # user, post, message handlers
-│   ├── middlewares/     # auth guard, multer upload
-│   ├── models/          # User, Post, Comment, Conversation, Message
-│   ├── routes/          # /api/v1 routers
-│   ├── socket.io/       # Socket.io server + online-user map
+│   ├── controllers/     # users, posts, stories, messages, notifications, AI, public API
+│   ├── demo/            # the demo world: sample content, media, reset
+│   ├── docs/            # OpenAPI document for the public API
+│   ├── middlewares/     # auth, uploads, demo rules, error handler
+│   ├── models/          # Mongoose models
+│   ├── routes/          # /api/v1 and /api/public/v1 routers
+│   ├── scripts/         # one-off data migrations (see MIGRATION.md)
+│   ├── socket.io/       # Socket.io server, presence, typing
 │   ├── tests/           # Vitest + Supertest API tests (in-memory MongoDB)
-│   ├── utils/           # DB connection, Cloudinary, datauri helpers
-│   ├── app.js           # Express app wiring (middleware + routes, no listen)
-│   └── server.js        # Entry: DB connect, listen, graceful shutdown
+│   ├── utils/           # database, Cloudinary, Gemini, web push, error reporting
+│   ├── app.js           # Express app: middleware and routes, no listen
+│   └── server.js        # Entry point: listen, connect, graceful shutdown
 ├── frontend/
-│   ├── src/
-│   │   ├── components/  # Feed, Post, Chat, Profile, Explore, ui/ ...
-│   │   ├── hooks/       # data-fetching + real-time hooks
-│   │   ├── redux/       # auth, post, chat, notification, socket slices
-│   │   └── lib/         # utilities
-│   └── vite.config.js
-└── package.json         # Root scripts (dev / build / start)
+│   ├── public/          # icons, link-preview image, service worker
+│   └── src/
+│       ├── components/  # pages and UI
+│       ├── hooks/       # data fetching and real-time hooks
+│       ├── redux/       # auth, post, chat and notification slices
+│       └── lib/         # helpers
+└── package.json         # root scripts (dev, build, start, test)
 ```
 
 ---
 
-## Getting Started
+## Getting started
 
 ### Prerequisites
-- Node.js 18+
-- MongoDB (local or Atlas)
-- Cloudinary account (media storage)
+- Node.js 20.9 or newer (20.19 or newer to run the tests)
+- MongoDB, local or Atlas
+- A Cloudinary account for uploads (everything else runs without one)
 
-### Installation
+### Install and run
 
 ```bash
-git clone https://github.com/moohiit/instagram-clone.git
-cd instagram-clone
+git clone https://github.com/moohiit/sastagram.git
+cd sastagram
 
-# Install backend + frontend dependencies
 npm install
 npm install --prefix frontend
-```
 
-### Environment Variables
+cp .env.example .env
+# edit .env: set MONGO_URI and JWT_SECRET, and the Cloudinary keys if you want uploads
 
-Create a `.env` file in the project root (see `.env.example`):
-
-```env
-PORT=8000
-# Frontend origin allowed by CORS (dev: http://localhost:5173)
-URL=http://localhost:5173
-MONGO_URI=your_mongodb_uri
-# Long random string, e.g. run: openssl rand -hex 32
-JWT_SECRET=your_jwt_secret
-
-# Cloudinary (dashboard -> Account Details)
-CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
-CLOUDINARY_API_KEY=your_cloudinary_api_key
-CLOUDINARY_API_SECRET=your_cloudinary_api_secret
-
-# Set by the platform in production (Render sets this automatically)
-# NODE_ENV=production
-```
-
-### Run
-
-```bash
-# Backend (with nodemon)
 npm run dev
-
-# Frontend (separate terminal)
-cd frontend && npm run dev
 ```
 
-For production, build the frontend and serve everything from Express:
+`npm run dev` starts the API on http://localhost:8000 and the Vite dev server on http://localhost:5173, which proxies `/api` and `/socket.io` to the API. Open http://localhost:5173.
+
+### Production
 
 ```bash
-npm run build
-npm start
+npm run build                    # installs both packages and builds the frontend
+NODE_ENV=production npm start    # one server: API, Socket.io and frontend/dist
 ```
 
-The server also serves the built frontend from `frontend/dist`.
+The built frontend is served only when `NODE_ENV=production`.
+
+### Environment variables
+
+Copy `.env.example` to `.env` in the project root.
+
+| Variable | Needed | Purpose |
+|---|---|---|
+| `MONGO_URI` | Yes | MongoDB connection string |
+| `JWT_SECRET` | Yes | Secret that signs the session token, for example `openssl rand -hex 32` |
+| `PORT` | No | Port to listen on (default `8000`) |
+| `URL` | No | Frontend origin allowed by CORS (default `http://localhost:5173`) |
+| `NODE_ENV` | No | `production` serves `frontend/dist` and sets secure cookies |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | For uploads | Media storage. Without them the demo world uses its source image URLs |
+| `GEMINI_API_KEY` | No | Turns on the AI features |
+| `GEMINI_MODEL` | No | Gemini model for captions, alt text, moderation and replies (default `gemini-2.5-flash-lite`) |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | No | Turn on web push. Create a pair with `npx web-push generate-vapid-keys` |
+| `VAPID_SUBJECT` | No | Contact address sent to push services, as `mailto:...` |
+| `REDIS_URL` | No | Turns on the Socket.io Redis adapter |
+| `KEEP_ALIVE_URLS` | No | Comma-separated URLs this server requests every 10 minutes between 03:00 and 15:00 UTC, to keep free hosting awake |
+| `ERROR_WEBHOOK_URL` | No | Server errors and relayed browser crashes are sent here as a JSON POST |
+| `VITE_ERROR_REPORT_URL` | No | Read when the frontend is built: where the browser sends crash reports. Use `/api/v1/client-error` to relay them through the backend |
+| `VITE_PROXY_TARGET` | No | Development only: backend address for the Vite proxy (default `http://localhost:8000`) |
+
+The two `VITE_` variables are read by Vite, from the environment of the build or from `frontend/.env`, not from the root `.env`.
 
 ---
 
 ## Testing
 
-Backend API tests use [Vitest](https://vitest.dev/) + [Supertest](https://github.com/ladjs/supertest) against a real in-memory MongoDB ([mongodb-memory-server](https://github.com/typegoose/mongodb-memory-server)) — no external database or Cloudinary credentials required.
-
 ```bash
 npm test
 ```
 
-Covered: auth (register validation, NoSQL-injection guard, login cookies, session check), posts (cursor pagination, like/dislike, comments, edit/delete authorization), and messaging (send, read receipts, unread counts).
+The backend tests use [Vitest](https://vitest.dev/) and [Supertest](https://github.com/ladjs/supertest) against an in-memory MongoDB ([mongodb-memory-server](https://github.com/typegoose/mongodb-memory-server), which downloads a MongoDB binary on the first run). No database, Cloudinary, Gemini or push credentials are needed, and rate limiting is off when `NODE_ENV=test`.
 
-Rate limiting is disabled when `NODE_ENV=test`. Tests live in `backend/tests/`.
+They cover sign-up and login, posts, comments and replies, hashtags, polls and Explore ranking, stories, direct and group messages, message reactions and unsend, private accounts and blocking, the follow and like collections, the public API, the demo account (creation, reset, every rule, privacy), the health check and error reporting. The frontend has no automated tests.
 
-## Continuous Integration
+## Continuous integration
 
-Every push and pull request to `main` or `upgrade/**` runs the backend test suite and a frontend production build via GitHub Actions (`.github/workflows/ci.yml`).
-
----
-
-## API Overview
-
-All endpoints are prefixed with `/api/v1`. Authenticated routes require the JWT cookie.
-
-| Group | Base Path | Endpoints |
-|---|---|---|
-| Users | `/api/v1/user` | `register`, `login`, `logout`, `:id/profile`, `profile/edit`, `suggested`, `followorunfollow/:id`, `search/:id`, `:id/followers`, `:id/following` |
-| Posts | `/api/v1/post` | `addpost`, `all`, `userpost/all`, `:id/like`, `:id/dislike`, `:id/comment`, `:id/comment/all`, `:id/bookmark`, `delete/:id` |
-| Messages | `/api/v1/message` | `send/:id`, `all/:id` |
-
-Socket.io events: `getOnlineUsers` (presence), `newMessage` (chat), `notification` (likes/comments).
+Every push and pull request to `main` or `upgrade/**` runs the backend tests and a frontend production build (`.github/workflows/ci.yml`).
 
 ---
+
+## API overview
+
+Application endpoints are under `/api/v1` and use the session cookie.
+
+| Group | Base path |
+|---|---|
+| Users, follows, privacy, demo login | `/api/v1/user` |
+| Posts, comments, polls, hashtags, search | `/api/v1/post` |
+| Stories | `/api/v1/story` |
+| Direct and group messages | `/api/v1/message` |
+| Notifications | `/api/v1/notification` |
+| AI helpers | `/api/v1/ai` |
+| Web push subscriptions | `/api/v1/push` |
+| Health check | `/healthz` |
+
+Unknown paths under `/api` answer with a JSON 404.
+
+Socket.io events sent by the server: `getOnlineUsers`, `userOnline`, `userOffline`, `newMessage`, `messagesRead`, `typing`, `stopTyping`, `messageReaction`, `messageUnsent`, `newGroupMessage`, `groupCreated`, `groupUpdated`, `typingGroup`, `stopTypingGroup`, `notification` and `pollUpdate`.
 
 ## Public API
 
-A versioned, read-only API for developers — no authentication required. Base URL: `/api/public/v1` (live: `https://sastagram.mohitpatel.org/api/public/v1`).
+A versioned, read-only API that needs no authentication. Base URL: `/api/public/v1` (live: `https://sastagram.mohitpatel.org/api/public/v1`).
 
 | Endpoint | Description |
 |---|---|
-| `GET /posts?cursor&limit` | Public feed, cursor-paginated (limit ≤ 20) |
+| `GET /posts?cursor&limit` | Public feed, cursor-paginated (limit up to 20) |
 | `GET /posts/:id` | Single post |
-| `GET /users/:username` | Public profile with post/follower/following counts |
-| `GET /search/posts?q=` | Post search (semantic when AI is enabled, caption text fallback) |
+| `GET /users/:username` | Public profile with post, follower and following counts |
+| `GET /search/posts?q=` | Post search (semantic when AI is enabled, caption text otherwise) |
 
-Interactive OpenAPI docs (Swagger UI): [`/api/public/docs`](https://sastagram.mohitpatel.org/api/public/docs).
+Interactive docs (Swagger UI): [`/api/public/docs`](https://sastagram.mohitpatel.org/api/public/docs).
 
-Rate limit: **60 requests per minute per IP** (standard `RateLimit-*` headers; `429` when exceeded). Responses expose only public data — internal fields such as liker ids, comment bodies, and embeddings are never included.
+Rate limit: 60 requests per minute per IP, with standard `RateLimit-*` headers and `429` when exceeded. Responses hold public data only: posts from private accounts never appear, and liker ids, comment text and embeddings are never included.
 
 ---
 
+## License
+
+[MIT](LICENSE)
+
 ## Author
 
-**Mohit Patel** — https://mohitpatel.org · GitHub [@moohiit](https://github.com/moohiit)
-
-Live demo: https://sastagram.mohitpatel.org/
+**Mohit Patel** · https://mohitpatel.org · GitHub [@moohiit](https://github.com/moohiit)
