@@ -34,7 +34,8 @@ The pictures show the demo account and its sample accounts.
 ### Accounts
 - Sign up, log in and log out with a JWT in an httpOnly cookie
 - Profiles with photo and bio, follower and following lists, suggested accounts
-- Private accounts with follow requests, blocking, password change and account deletion
+- Private accounts with follow requests, blocking, password change and account deletion. A private account's posts stay private everywhere: in the feed, on post pages, in comments and likes, in saved posts, and when shared into a chat (a non-follower sees only who posted it)
+- Deleting an account removes its posts, videos, stories and avatar from Cloudinary too; group chats carry on for the other members
 - Guests can browse the feed, Explore, search, profiles, post pages and hashtags without logging in
 - Light and dark theme
 
@@ -171,7 +172,7 @@ npm test
 
 The backend tests use [Vitest](https://vitest.dev/) and [Supertest](https://github.com/ladjs/supertest) against an in-memory MongoDB ([mongodb-memory-server](https://github.com/typegoose/mongodb-memory-server), which downloads a MongoDB binary on the first run). No database, Cloudinary, Gemini or push credentials are needed, and rate limiting is off when `NODE_ENV=test`.
 
-They cover sign-up and login, posts, comments and replies, hashtags, polls and Explore ranking, stories, direct and group messages, message reactions and unsend, private accounts and blocking, the follow and like collections, the public API, the demo account (creation, reset, every rule, privacy), the health check and error reporting. The frontend has no automated tests.
+They cover sign-up and login (sign-up signs you in; email and username are unique whatever their case), posts, comments and replies, hashtags, polls and Explore ranking, stories, direct and group messages, message reactions and unsend, private accounts and blocking, the follow and like collections, the public API, the demo account (creation, reset, every rule, privacy), the health check and error reporting, text and upload limits, and the clean-up of media in Cloudinary. The frontend has no automated tests.
 
 ## Continuous integration
 

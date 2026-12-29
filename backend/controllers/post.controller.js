@@ -16,6 +16,7 @@ import { isAiEnabled, embedText } from "../utils/gemini.js";
 import { io } from "../socket.io/socket.io.js";
 import { refuseDemo } from "../middlewares/demoGuard.js";
 import { DEMO_UPLOAD_TAG, isSeedMediaUrl } from "../demo/media.js";
+import { canViewAuthor } from "../utils/visibility.js";
 
 const POLL_QUESTION_MAX = 150;
 const POLL_OPTION_MAX = 80;
@@ -54,14 +55,22 @@ const hiddenAuthorIds = async (viewerId) => {
   return excluded.length ? excluded : null;
 };
 
-// May this viewer see posts from `author`? (author may be a doc or an id)
-export const canViewAuthor = async (authorId, viewerId) => {
-  const author = await User.findById(authorId).select("isPrivate");
-  if (!author?.isPrivate) return true;
-  if (viewerId && viewerId.toString() === authorId.toString()) return true;
-  if (!viewerId) return false;
-  return Boolean(await Follow.exists({ follower: viewerId, following: authorId }));
+// Text limits, checked here and not only in the browser. The caption limit
+// matches the create form (frontend/src/components/CreatePost.jsx).
+export const MAX_CAPTION_LENGTH = 2200;
+export const MAX_COMMENT_LENGTH = 1000;
+
+/** "" for no text, the trimmed text, or null when it is not text or too long. */
+const boundedText = (value, max) => {
+  if (value === undefined || value === null) return "";
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  return text.length > max ? null : text;
 };
+
+// May this viewer see posts from `author`? Lives in utils/visibility.js,
+// shared with the chat and profile routes; re-exported for existing imports.
+export { canViewAuthor };
 
 // Stage 2 (MIGRATION.md): like reads come from the Like collection. Replaces
 // each post's embedded likes array with likesCount + likedByMe, batched per
@@ -115,9 +124,16 @@ const parsePollInput = (pollQuestion, pollOptions) => {
 //Add new Post controller
 export const addNewPost = async (req, res) => {
   try {
-    const { caption, pollQuestion, pollOptions } = req.body;
+    const { pollQuestion, pollOptions } = req.body;
+    const caption = boundedText(req.body.caption, MAX_CAPTION_LENGTH);
     const media = req.file;
     const authorId = req.id;
+    if (caption === null) {
+      return res.status(400).json({
+        message: `A caption can be at most ${MAX_CAPTION_LENGTH} characters`,
+        success: false,
+      });
+    }
     if (!media) {
       return res.status(400).json({
         message: "Image or video required",
@@ -628,8 +644,15 @@ export const addComment = async (req, res) => {
   try {
     const commenterId = req.id;
     const postId = req.params.id;
-    const { text, force, parentId } = req.body;
+    const { force, parentId } = req.body;
+    const text = boundedText(req.body.text, MAX_COMMENT_LENGTH);
 
+    if (text === null) {
+      return res.status(400).json({
+        message: `A comment must be text of at most ${MAX_COMMENT_LENGTH} characters`,
+        success: false,
+      });
+    }
     if (!text) {
       return res.status(400).json({
         message: "Comment required",
@@ -915,6 +938,12 @@ export const editPostCaption = async (req, res) => {
     if (typeof caption !== "string") {
       return res.status(400).json({ message: "Caption must be a string", success: false });
     }
+    if (caption.trim().length > MAX_CAPTION_LENGTH) {
+      return res.status(400).json({
+        message: `A caption can be at most ${MAX_CAPTION_LENGTH} characters`,
+        success: false,
+      });
+    }
     const post = await Post.findById(req.params.id);
     if (!post) {
       return res.status(404).json({ message: "Post not found", success: false });
@@ -972,7 +1001,9 @@ export const toggleCommentLike = async (req, res) => {
       return res.status(400).json({ success: false, message: "Invalid comment id" });
     }
     const comment = await Comment.findById(commentId);
-    if (!comment) {
+    // A comment under a post the viewer may not see does not exist for them.
+    const post = comment ? await Post.findById(comment.post).select("author") : null;
+    if (!comment || !post || !(await canViewAuthor(post.author, req.id))) {
       return res.status(404).json({ success: false, message: "Comment not found" });
     }
     // Atomic toggle: try to add; if nothing changed it was already liked.

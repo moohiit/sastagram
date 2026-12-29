@@ -12,8 +12,17 @@ import { timeAgo } from '@/lib/utils';
 import useGetAllMessage from '@/hooks/useGetAllMessage';
 import CommentDialog from './CommentDialog';
 
+// Shown in place of a post shared from a private account you don't follow:
+// the server sends only who posted it (backend/utils/visibility.js).
+const HiddenPostCard = ({ post }) => (
+  <div className='w-56 max-w-full bg-white dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-3 text-xs text-zinc-500 dark:text-zinc-400'>
+    <span className='font-semibold text-zinc-900 dark:text-gray-100'>@{post?.author?.username || 'someone'}</span>{' '}
+    has a private account. Follow them to see this post.
+  </div>
+);
+
 // Compact shared-post card rendered inside a message bubble.
-const SharedPostCard = ({ post, onOpen }) => (
+const SharedPostCard = ({ post, onOpen }) => post?.hidden ? <HiddenPostCard post={post} /> : (
   <div
     onClick={(e) => {
       e.stopPropagation();

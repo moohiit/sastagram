@@ -9,6 +9,7 @@ import { emitToUser } from "../socket.io/socket.io.js";
 import { User } from "../models/user.model.js";
 import { refuseDemo } from "../middlewares/demoGuard.js";
 import { DEMO_UPLOAD_TAG, isSeedMediaUrl } from "../demo/media.js";
+import { scheduleMediaCleanup, STORY_MEDIA_GRACE_MS } from "../utils/mediaCleanup.js";
 
 // Add new Story controller
 export const addNewStory = async (req, res) => {
@@ -50,6 +51,11 @@ export const addNewStory = async (req, res) => {
       image: cloudResponse.secure_url,
       author: authorId,
     });
+    // The TTL index removes the story, not its picture: delete that later.
+    await scheduleMediaCleanup(
+      story.image,
+      new Date(story.createdAt.getTime() + STORY_MEDIA_GRACE_MS)
+    );
     await story.populate({
       path: "author",
       select: "username profilePicture",

@@ -172,9 +172,18 @@ if (isProduction) {
       if (/\.(png|svg)$/.test(filePath)) {
         res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
       }
+      // Vite puts a content hash in every file name under /assets, so those
+      // never change and can be kept for a year. Everything else (index.html,
+      // the service worker, icons) is checked again on each visit.
+      if (/[\\/]assets[\\/]/.test(filePath)) {
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      } else {
+        res.setHeader("Cache-Control", "no-cache");
+      }
     },
   }))
   app.get('*', (req, res) => {
+    res.setHeader("Cache-Control", "no-cache");
     res.sendFile(path.resolve(__dirname, "frontend", "dist", "index.html"));
   })
 }

@@ -6,6 +6,8 @@ const postSlice = createSlice({
     posts: [],
     nextCursor: null,
     hasFetched: false,
+    // The first page could not be loaded (Posts.jsx shows Retry)
+    feedError: false,
   },
   reducers: {
     setPosts: (state, action) => {
@@ -15,6 +17,10 @@ const postSlice = createSlice({
       state.posts = action.payload.posts;
       state.nextCursor = action.payload.nextCursor ?? null;
       state.hasFetched = true;
+      state.feedError = false;
+    },
+    setFeedError: (state, action) => {
+      state.feedError = Boolean(action.payload);
     },
     appendFeedPage: (state, action) => {
       const seen = new Set(state.posts.map((p) => p._id));
@@ -56,6 +62,7 @@ const postSlice = createSlice({
 export const {
   setPosts,
   setFeedPage,
+  setFeedError,
   appendFeedPage,
   updatePostById,
   addPost,

@@ -4,13 +4,14 @@ import PostSkeleton from './feed/PostSkeleton'
 import { useDispatch, useSelector } from 'react-redux'
 import { appendFeedPage } from '@/redux/postSlice'
 import axios from 'axios'
+import { loadFirstFeedPage } from '@/hooks/useGetAllPost'
 import { Loader2 } from 'lucide-react'
 import { Button } from './ui/button'
 
 const PAGE_SIZE = 10
 
 function Posts() {
-  const { posts, nextCursor, hasFetched } = useSelector((store) => store.post)
+  const { posts, nextCursor, hasFetched, feedError } = useSelector((store) => store.post)
   const dispatch = useDispatch()
   const [loadingMore, setLoadingMore] = useState(false)
   const [loadError, setLoadError] = useState(false)
@@ -62,6 +63,21 @@ function Posts() {
     if (sentinelRef.current) observer.observe(sentinelRef.current)
     return () => observer.disconnect()
   }, [loadNextPage])
+
+  // First page failed: say so, with a way to try again
+  if (!hasFetched && posts.length === 0 && feedError) {
+    return (
+      <div className='bg-white dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-lg p-8 text-center'>
+        <p className='text-base font-semibold text-zinc-900 dark:text-gray-100'>Couldn&apos;t load your feed</p>
+        <p className='text-sm text-zinc-500 dark:text-zinc-400 mt-1'>
+          The server may still be waking up. This usually takes under a minute.
+        </p>
+        <Button onClick={() => loadFirstFeedPage(dispatch)} className='mt-4 bg-blue-500 hover:bg-blue-600 h-8'>
+          Retry
+        </Button>
+      </div>
+    )
+  }
 
   // First page still loading (fetched by useGetAllPost on Home)
   if (!hasFetched && posts.length === 0) {

@@ -1,5 +1,6 @@
 import multer from "multer";
 import { reportError } from "../utils/errorReporter.js";
+import { IMAGE_LIMIT_MB, VIDEO_LIMIT_MB } from "./multer.js";
 
 // Global error handler — keeps internal details out of responses while the
 // full error is still logged server-side.
@@ -8,7 +9,9 @@ const errorHandler = (err, req, res, next) => {
 
   if (err instanceof multer.MulterError) {
     const message =
-      err.code === "LIMIT_FILE_SIZE" ? "Image must be 5 MB or smaller" : err.message;
+      err.code === "LIMIT_FILE_SIZE"
+        ? `That file is too large. Photos can be up to ${IMAGE_LIMIT_MB} MB and videos up to ${VIDEO_LIMIT_MB} MB.`
+        : err.message;
     return res.status(400).json({ success: false, message });
   }
 

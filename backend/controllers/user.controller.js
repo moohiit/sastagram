@@ -9,6 +9,16 @@ import { FollowRequest } from "../models/followRequest.model.js";
 import { Comment } from "../models/comment.model.js";
 import { Like } from "../models/like.model.js";
 import { Notification } from "../models/notification.model.js";
+import { hiddenAmong } from "../utils/visibility.js";
+import { destroyUploadedMedia } from "../demo/media.js";
+
+// Email and username comparisons ignore case (strength 2: "A" equals "a").
+const CASE_INSENSITIVE = { locale: "en", strength: 2 };
+
+// A bcrypt hash of random bytes that were thrown away: no password matches
+// it. Comparing against it when there is no usable account makes a failed
+// sign-in take as long whether or not the address exists.
+const NO_ACCOUNT_HASH = "$2a$10$YRwASv8isYuY4ga5P0tg9.jMPAVkQUd78g7WvngPN3MUkW2AW8zkS";
 import { Story } from "../models/story.model.js";
 import { Message } from "../models/message.model.js";
 import { Conversation } from "../models/conversation.model.js";
@@ -70,12 +80,17 @@ export const register = async (req, res) => {
       });
     }
 
-    //check if username or email already used
+    // Already used? Compared without regard to case, so "Mohit" and "mohit",
+    // or two spellings of one email address, cannot become two accounts.
+    // New addresses are stored in lower case.
+    const cleanUsername = username.trim();
+    const cleanEmail = email.trim().toLowerCase();
     const existingUser = await User.findOne({
-      $or: [{ username: username.trim() }, { email: email.trim() }],
-    });
+      $or: [{ username: cleanUsername }, { email: cleanEmail }],
+    }).collation(CASE_INSENSITIVE);
     if (existingUser) {
-      const field = existingUser.username === username.trim() ? "Username" : "Email";
+      const field =
+        existingUser.username.toLowerCase() === cleanUsername.toLowerCase() ? "Username" : "Email";
       return res.status(409).json({
         message: `${field} already exists! Try another one`,
         success: false,
@@ -84,15 +99,13 @@ export const register = async (req, res) => {
     //Hash the password for security
     const hashedPassword = await bcrypt.hash(password, 10);
     //Create a new user
-    await User.create({
-      username: username.trim(),
-      email: email.trim(),
+    const created = await User.create({
+      username: cleanUsername,
+      email: cleanEmail,
       password: hashedPassword,
     });
-    return res.status(201).json({
-      message: "User created successfully",
-      success: true,
-    });
+    // Signed in straight away, as after a login.
+    return await sendSession(res, created, { status: 201, message: "User created successfully" });
   } catch (error) {
     // Unique-index race: two concurrent registers can both pass the
     // existingUser check; the loser's insert fires E11000.
@@ -122,19 +135,18 @@ export const login = async (req, res) => {
         success: false,
       });
     }
-    //Check if the user is exists
-    const user = await User.findOne({ email });
-    if (!user) {
-      return res.status(404).json({
-        message: "User not found",
-        success: false,
-      });
-    }
+    // The address is matched without regard to case. An unknown address and a
+    // wrong password get the same answer, after the same bcrypt work, so the
+    // form does not tell anyone which addresses have accounts.
+    const user = await User.findOne({ email: email.trim() }).collation(CASE_INSENSITIVE);
     // Compare the user Password. The demo account and the sample accounts
     // have no usable password and are never entered through this route.
-    const isPasswordMatch =
-      !user.isDemo && !user.isDemoPersona && (await bcrypt.compare(password, user.password));
-    if (!isPasswordMatch) {
+    const usable = user && !user.isDemo && !user.isDemoPersona;
+    const isPasswordMatch = await bcrypt.compare(
+      password,
+      usable ? user.password : NO_ACCOUNT_HASH
+    );
+    if (!usable || !isPasswordMatch) {
       return res.status(401).json({
         message: "Incorrect Email or Password",
         success: false,
@@ -153,7 +165,11 @@ export const login = async (req, res) => {
 // Shared by login and demo login: build the session user, sign the JWT and
 // set the auth cookie. `demo` marks the token so the guards in
 // middlewares/demoGuard.js know the caller without a database lookup.
-const sendSession = async (res, account, { demo = false } = {}) => {
+const sendSession = async (
+  res,
+  account,
+  { demo = false, status = 200, message } = {}
+) => {
   // Single query instead of one findById per post (N+1). Social graph is
   // read from the Follow collection (Stage 2).
   const [populatedPosts, followers, following] = await Promise.all([
@@ -183,6 +199,7 @@ const sendSession = async (res, account, { demo = false } = {}) => {
     { expiresIn: "1d" }
   );
   return res
+    .status(status)
     .cookie("token", token, {
       httpOnly: true,
       sameSite: "strict",
@@ -190,7 +207,7 @@ const sendSession = async (res, account, { demo = false } = {}) => {
       maxAge: 1 * 24 * 60 * 60 * 1000,
     })
     .json({
-      message: demo ? "Welcome to the demo" : `Welcome back ${user.username}`,
+      message: message || (demo ? "Welcome to the demo" : `Welcome back ${user.username}`),
       success: true,
       user,
       ...(demo ? { isDemo: true } : {}),
@@ -257,6 +274,19 @@ export const getProfile = async (req, res) => {
         Follow.countDocuments({ follower: user._id }),
       ]);
       payload = { ...user.toObject(), followersCount, followingCount };
+      // A saved post from a private account you no longer follow stays saved
+      // but is not shown until you can see that account's posts again.
+      if (isOwnProfile && Array.isArray(payload.bookmarks) && payload.bookmarks.length) {
+        const hidden = await hiddenAmong(
+          payload.bookmarks.filter(Boolean).map((p) => p.author),
+          req.id
+        );
+        if (hidden.size) {
+          payload.bookmarks = payload.bookmarks.filter(
+            (p) => p && !hidden.has(String(p.author))
+          );
+        }
+      }
       // Private accounts hide their posts from non-followers
       if (user.isPrivate && !isOwnProfile) {
         const isFollower = req.id
@@ -371,12 +401,20 @@ export const editProfile = async (req, res) => {
       });
     }
     //Check the below in case it not work
+    const previousPicture = user.profilePicture;
     user.bio = bio || user.bio;
     user.gender = gender || user.gender;
     user.profilePicture = cloudResponse?.secure_url || user.profilePicture;
 
     //Save the changes in the database
     await user.save();
+    // The replaced picture is no longer used anywhere: delete it (best-effort;
+    // only this app's own Cloudinary uploads are touched).
+    if (cloudResponse?.secure_url && previousPicture && previousPicture !== user.profilePicture) {
+      destroyUploadedMedia([previousPicture]).catch((e) =>
+        console.error("Old avatar cleanup failed:", e.message)
+      );
+    }
     return res.status(200).json({
       message: "Profile updated successfully",
       success: true,
@@ -854,17 +892,42 @@ export const deleteAccount = async (req, res) => {
     }
 
     const userId = user._id;
-    const posts = await Post.find({ author: userId }).select("_id image");
+    const [posts, stories] = await Promise.all([
+      Post.find({ author: userId }).select("_id image video"),
+      Story.find({ author: userId }).select("image"),
+    ]);
     const postIds = posts.map((p) => p._id);
 
-    // Best-effort Cloudinary cleanup — never blocks the deletion
-    for (const post of posts) {
-      try {
-        const publicId = post.image.split("/").pop().split(".")[0];
-        if (publicId) await cloudinary.uploader.destroy(publicId);
-      } catch (e) {
-        console.error("Cloudinary cleanup failed:", e.message);
+    // Best-effort Cloudinary cleanup, never blocking the deletion: every
+    // post's picture and video, every story picture and the avatar.
+    // destroyUploadedMedia uses the right resource type for videos and
+    // leaves seed media and anything outside this app's cloud alone.
+    try {
+      await destroyUploadedMedia([
+        ...posts.flatMap((p) => [p.image, p.video]),
+        ...stories.map((s) => s.image),
+        user.profilePicture,
+      ]);
+    } catch (e) {
+      console.error("Cloudinary cleanup failed:", e.message);
+    }
+
+    // Group chats go on for the other members: the account leaves each one
+    // (passing on the admin role) and only an empty group is deleted.
+    // Direct conversations with this account are deleted.
+    const groups = await Conversation.find({ isGroup: true, participants: userId }).select(
+      "participants admin"
+    );
+    for (const group of groups) {
+      const remaining = group.participants.filter((p) => p.toString() !== userId.toString());
+      if (remaining.length === 0) {
+        await Message.deleteMany({ conversation: group._id });
+        await Conversation.deleteOne({ _id: group._id });
+        continue;
       }
+      const update = { $pull: { participants: userId, reads: { user: userId } } };
+      if (group.admin?.toString() === userId.toString()) update.$set = { admin: remaining[0] };
+      await Conversation.updateOne({ _id: group._id }, update);
     }
 
     await Promise.all([
@@ -876,7 +939,7 @@ export const deleteAccount = async (req, res) => {
       Notification.deleteMany({ $or: [{ recipient: userId }, { sender: userId }] }),
       Story.deleteMany({ author: userId }),
       Message.deleteMany({ $or: [{ senderId: userId }, { recieverId: userId }] }),
-      Conversation.deleteMany({ participants: userId }),
+      Conversation.deleteMany({ isGroup: { $ne: true }, participants: userId }),
       PushSubscription.deleteMany({ user: userId }),
       User.updateMany({ blocked: userId }, { $pull: { blocked: userId } }),
       User.updateMany(

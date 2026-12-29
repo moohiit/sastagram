@@ -3,7 +3,8 @@ import axios from 'axios';
 import { toast } from 'sonner';
 import { Link, useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
+import { setAuthUser } from '@/redux/authSlice';
 import { Input } from './ui/input';
 import { Button } from './ui/button';
 import { Label } from './ui/label';
@@ -16,6 +17,7 @@ const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
 
 const Signup = () => {
   const navigate = useNavigate();
+  const dispatch = useDispatch();
   const { user } = useSelector(store => store.auth);
 
   useEffect(() => {
@@ -56,9 +58,11 @@ const Signup = () => {
         withCredentials: true,
       });
       if (response.data.success) {
-        navigate('/login');
-        toast.success(response.data.message);
+        // The server signs the new account in (same response as a login).
         setInput({ username: '', email: '', password: '' });
+        dispatch(setAuthUser(response.data.user));
+        navigate('/');
+        toast.success(`Welcome to SastaGram, ${response.data.user.username}!`);
       }
     } catch (error) {
       console.error(error);

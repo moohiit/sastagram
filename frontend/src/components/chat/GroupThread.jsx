@@ -255,7 +255,13 @@ const GroupThread = ({ groupId, onBack, onLeft }) => {
                     'Message unsent'
                   ) : (
                     <>
-                      {msg.post && (
+                      {msg.post?.hidden && (
+                        <div className='w-48 bg-white dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-2.5 text-xs text-zinc-500 dark:text-zinc-400'>
+                          <span className='font-semibold text-zinc-900 dark:text-gray-100'>@{msg.post.author?.username || 'someone'}</span>{' '}
+                          has a private account. Follow them to see this post.
+                        </div>
+                      )}
+                      {msg.post && !msg.post.hidden && (
                         <Link
                           to={`/post/${msg.post._id}`}
                           className='block w-48 bg-white dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-lg overflow-hidden'

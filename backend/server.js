@@ -6,6 +6,7 @@ import connectDb from './utils/db.js';
 import { server, initRedisAdapter } from './socket.io/socket.io.js';
 import { reportError } from './utils/errorReporter.js';
 import './app.js'; // wires all middleware/routes onto the shared express app
+import { startMediaCleanup } from "./utils/mediaCleanup.js";
 
 // Fail fast on missing critical config instead of crashing on first request
 for (const key of ["MONGO_URI", "JWT_SECRET"]) {
@@ -89,6 +90,10 @@ process.on('uncaughtException', (error) => {
 //
 // Configure on Render:
 //   KEEP_ALIVE_URLS=https://sastagram.mohitpatel.org/healthz,https://shopease.mohitpatel.org/healthz
+// Pictures of expired stories (and other media scheduled for deletion) are
+// removed from Cloudinary every 15 minutes (utils/mediaCleanup.js).
+if (process.env.NODE_ENV !== "test") startMediaCleanup();
+
 const keepAliveUrls = (process.env.KEEP_ALIVE_URLS || "")
   .split(",")
   .map((u) => u.trim())

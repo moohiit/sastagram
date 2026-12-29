@@ -22,7 +22,7 @@ import {
   demoLogin,
   } from '../controllers/user.controller.js';
 import { isAuthenticated, optionalAuth } from '../middlewares/isAuthenticated.js';
-import upload from '../middlewares/multer.js';
+import { imageUpload, uploadLimiter } from '../middlewares/multer.js';
 import { blockDemo } from '../middlewares/demoGuard.js';
 
 const router = express.Router();
@@ -36,7 +36,7 @@ router.get('/me', isAuthenticated, getMe);
 router.get('/search', optionalAuth, searchUsers);
 router.get('/:id/profile', optionalAuth, getProfile);
 // blockDemo: the shared demo account keeps its profile, password and privacy
-router.post('/profile/edit', isAuthenticated, blockDemo, upload.single('profilePicture'), editProfile);
+router.post('/profile/edit', isAuthenticated, blockDemo, uploadLimiter, imageUpload.single('profilePicture'), editProfile);
 router.get('/suggested',isAuthenticated, getSuggestedUsers)
 router.get('/followorunfollow/:id', isAuthenticated, followOrUnfollow);
 router.get('/search/:id', optionalAuth, searchProfile);

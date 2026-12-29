@@ -7,17 +7,50 @@ import { User } from "../models/user.model.js";
 import { isBlockedEitherWay } from "./user.controller.js";
 import { isPushEnabled, sendPushTo } from "../utils/webPush.js";
 import { refuseDemo } from "../middlewares/demoGuard.js";
+import { canViewAuthor, withSharedPostsFor } from "../utils/visibility.js";
 
 const SAMPLE_ACCOUNT_MESSAGE = "This is a sample account and does not read messages.";
 const DEMO_MESSAGE_RULE =
   "In the demo you can message the sample accounts only. Create a free account to message anyone.";
 
 // Shared-post population shape used everywhere a message is returned.
+// isPrivate is read by withSharedPostsFor and is not part of what it returns.
 const POST_POPULATE = {
   path: "post",
   select: "image caption author",
-  populate: { path: "author", select: "username profilePicture" },
+  populate: { path: "author", select: "username profilePicture isPrivate" },
 };
+
+export const MAX_MESSAGE_LENGTH = 2000;
+
+/**
+ * The message text of a request, trimmed: "" when there is none, or an error
+ * when it is not text or is too long (a 1 MB body used to be the only cap,
+ * and a number or object made .trim() throw a 500).
+ */
+const readMessageText = (value) => {
+  if (value === undefined || value === null) return { text: "" };
+  if (typeof value !== "string") return { error: "Message must be text" };
+  const text = value.trim();
+  if (text.length > MAX_MESSAGE_LENGTH) {
+    return { error: `A message can be at most ${MAX_MESSAGE_LENGTH} characters` };
+  }
+  return { text };
+};
+
+/**
+ * A post may be shared into a chat only by someone who can see it. Anything
+ * else answers "not found", so a post id alone reveals nothing.
+ */
+const shareablePost = async (postId, senderId) => {
+  if (!mongoose.isValidObjectId(postId)) return false;
+  const post = await Post.findById(postId).select("author");
+  return Boolean(post && (await canViewAuthor(post.author, senderId)));
+};
+
+/** One message as `viewerId` may see it (see withSharedPostsFor). */
+const messageFor = async (message, viewerId) =>
+  (await withSharedPostsFor([message], viewerId))[0];
 
 // send message controller
 export const sendMessage = async (req, res) => {
@@ -50,21 +83,22 @@ export const sendMessage = async (req, res) => {
       return res.status(403).json({ success: false, message: "You cannot message this user" });
     }
 
-    const { message, postId } = req.body;
-    if (!postId && !(message && message.trim())) {
+    const { postId } = req.body;
+    const { text: message, error: textError } = readMessageText(req.body.message);
+    if (textError) {
+      return res.status(400).json({ success: false, message: textError });
+    }
+    if (!postId && !message) {
       return res.status(400).json({
         success: false,
         message: "Message text or a shared post is required",
       });
     }
-    if (postId) {
-      const sharedPost = await Post.findById(postId).select("_id");
-      if (!sharedPost) {
-        return res.status(404).json({
-          success: false,
-          message: "Post not found",
-        });
-      }
+    if (postId && !(await shareablePost(postId, senderId))) {
+      return res.status(404).json({
+        success: false,
+        message: "Post not found",
+      });
     }
     // Atomic upsert keyed by the canonical pair key — two simultaneous first
     // messages can no longer create duplicate conversation docs.
@@ -94,7 +128,8 @@ export const sendMessage = async (req, res) => {
 
     // Realtime delivery via the per-user room — routed across instances by the
     // Redis adapter, so this must NOT be gated on the local presence map.
-    emitToUser(recieverId, "newMessage", newMessage);
+    // Each side gets the message as they may see it.
+    emitToUser(recieverId, "newMessage", await messageFor(newMessage, recieverId));
     if (!isUserOnline(recieverId) && isPushEnabled()) {
       // Recipient is offline — web push (fire-and-forget, never fails the send).
       try {
@@ -111,7 +146,7 @@ export const sendMessage = async (req, res) => {
     return res.status(201).json({
       message: "Message sent successfully",
       success:true,
-      newMessage,
+      newMessage: await messageFor(newMessage, senderId),
     });
   } catch (error) {
     console.log(error);
@@ -164,7 +199,7 @@ export const getMessage = async (req, res) => {
     page.reverse(); // chronological order for the client
 
     return res.status(200).json({
-      messages: page,
+      messages: await withSharedPostsFor(page, senderId),
       prevCursor: hasMore ? page[0]._id : null,
       message: "Messages fetched successfully",
       success: true,
@@ -457,19 +492,21 @@ export const sendGroupMessage = async (req, res) => {
   try {
     const { group, error } = await loadGroupForMember(req.params.groupId, req.id);
     if (error) return res.status(error[0]).json({ success: false, message: error[1] });
-    const { message, postId } = req.body || {};
-    if (!postId && !(message && message.trim())) {
+    const { postId } = req.body || {};
+    const { text: message, error: textError } = readMessageText((req.body || {}).message);
+    if (textError) {
+      return res.status(400).json({ success: false, message: textError });
+    }
+    if (!postId && !message) {
       return res.status(400).json({ success: false, message: "Message text or a shared post is required" });
     }
-    if (postId) {
-      if (!mongoose.isValidObjectId(postId) || !(await Post.exists({ _id: postId }))) {
-        return res.status(404).json({ success: false, message: "Post not found" });
-      }
+    if (postId && !(await shareablePost(postId, req.id))) {
+      return res.status(404).json({ success: false, message: "Post not found" });
     }
     const newMessage = await Message.create({
       senderId: req.id,
       conversation: group._id,
-      message: (message || "").trim(),
+      message,
       ...(postId ? { post: postId } : {}),
     });
     await Conversation.updateOne(
@@ -481,10 +518,10 @@ export const sendGroupMessage = async (req, res) => {
     for (const member of group.participants) {
       emitToUser(member.toString(), "newGroupMessage", {
         conversationId: group._id,
-        message: newMessage,
+        message: await messageFor(newMessage, member),
       });
     }
-    return res.status(201).json({ success: true, newMessage });
+    return res.status(201).json({ success: true, newMessage: await messageFor(newMessage, req.id) });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ success: false, message: "Internal server error" });
@@ -530,7 +567,7 @@ export const getGroupMessages = async (req, res) => {
     page.reverse();
     return res.status(200).json({
       success: true,
-      messages: page,
+      messages: await withSharedPostsFor(page, req.id),
       prevCursor: hasMore ? page[0]._id : null,
       group: await group.populate("participants", "username profilePicture"),
     });
