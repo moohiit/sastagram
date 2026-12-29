@@ -1,7 +1,7 @@
 import { setFeedError, setFeedPage } from "@/redux/postSlice";
 import axios from "axios";
 import { useEffect } from "react";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 
 const PAGE_SIZE = 10;
 
@@ -32,11 +32,13 @@ export const loadFirstFeedPage = async (dispatch) => {
 
 const useGetAllPost = () => {
   const dispatch = useDispatch();
-  // Fetch the first page once on mount — depending on `posts` here caused an
-  // infinite fetch -> setPosts -> refetch loop that hammered the API.
+  // Keyed on the signed-in account's id: signing in from the home page (the
+  // welcome card's demo button) or out loads the right feed. Depending on
+  // `posts` here caused an infinite fetch -> setPosts -> refetch loop.
+  const userId = useSelector((store) => store.auth.user?._id);
   useEffect(() => {
     loadFirstFeedPage(dispatch);
-  }, [dispatch]);
+  }, [dispatch, userId]);
 };
 
 export default useGetAllPost;

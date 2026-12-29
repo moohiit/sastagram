@@ -36,7 +36,7 @@ The pictures show the demo account and its sample accounts.
 - Profiles with photo and bio, follower and following lists, suggested accounts
 - Private accounts with follow requests, blocking, password change and account deletion. A private account's posts stay private everywhere: in the feed, on post pages, in comments and likes, in saved posts, and when shared into a chat (a non-follower sees only who posted it)
 - Deleting an account removes its posts, videos, stories and avatar from Cloudinary too; group chats carry on for the other members
-- Guests can browse the feed, Explore, search, profiles, post pages and hashtags without logging in
+- Guests can browse the feed, Explore, search, profiles, post pages and hashtags without logging in. The home page greets them with a 3D scene of a feed (photo cards, hearts, a story ring and a chat bubble), a **Try the demo** button and sign-up; the login page shows the same scene on large screens. The scene loads after the page, only where WebGL works, pauses off screen and stays still for reduced motion
 - Light and dark theme
 
 ### Chat and notifications (Socket.io)
@@ -68,7 +68,7 @@ Hidden automatically when `GEMINI_API_KEY` is not set.
 
 | Layer | Technologies |
 |---|---|
-| Frontend | React 18.3, Vite 5.4, React Router 6.30, Redux Toolkit 2.2 with Redux Persist 6, Tailwind CSS 3.4, shadcn/ui components on Radix UI, Axios 1.23, Socket.io Client 4.8, Sonner |
+| Frontend | React 18.3, Vite 5.4, React Router 6.30, Redux Toolkit 2.2 with Redux Persist 6, Tailwind CSS 3.4, shadcn/ui components on Radix UI, Axios 1.23, Socket.io Client 4.8, Sonner 2, Lucide icons, React Three Fiber 8 with three.js for the 3D welcome |
 | Backend | Node.js 20.9 or newer, Express 4.22, Socket.io 4.8, Multer 1.4, Sharp 0.35, Cloudinary SDK 2.12, web-push 3.6, Swagger UI Express 5 |
 | Database | MongoDB with Mongoose 8.24 |
 | Auth and safety | jsonwebtoken 9, bcryptjs 2.4, Helmet 7, express-rate-limit 7, express-mongo-sanitize 2 |

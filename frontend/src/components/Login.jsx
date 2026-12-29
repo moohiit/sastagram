@@ -9,6 +9,8 @@ import { Input } from './ui/input';
 import { Button } from './ui/button';
 import { Label } from './ui/label';
 import BuiltBy from './BuiltBy';
+import Hero3D from './hero/Hero3D';
+import useDemoLogin from '@/hooks/useDemoLogin';
 
 const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
 
@@ -26,25 +28,8 @@ const Login = () => {
   const [input, setInput] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
-  const [demoLoading, setDemoLoading] = useState(false);
-
   // One-click demo: the server resets the shared demo account and logs in
-  const demoHandler = async () => {
-    try {
-      setDemoLoading(true);
-      const response = await axios.post('/api/v1/user/demo-login', {}, { withCredentials: true });
-      if (response.data.success) {
-        dispatch(setAuthUser(response.data.user));
-        navigate('/');
-        toast.success(response.data.message);
-      }
-    } catch (error) {
-      console.error(error);
-      toast.error(error.response?.data?.message || 'The demo could not be started. Please try again.');
-    } finally {
-      setDemoLoading(false);
-    }
-  };
+  const { startDemo: demoHandler, demoLoading } = useDemoLogin();
 
   const validate = () => {
     const next = {};
@@ -85,7 +70,14 @@ const Login = () => {
   };
 
   return (
-    <div className='flex min-h-screen w-full items-center justify-center bg-white dark:bg-black px-4'>
+    <div className='flex min-h-screen w-full items-center justify-center gap-10 bg-white dark:bg-black px-4'>
+      {/* Large screens: the 3D feed beside the form */}
+      <div className='hidden lg:flex w-[440px] flex-col items-center gap-2'>
+        <Hero3D className='aspect-square w-full' />
+        <p className='max-w-xs text-center text-sm text-zinc-500 dark:text-zinc-400'>
+          Share photos, stories and polls, and chat with friends in real time.
+        </p>
+      </div>
       <div className='flex w-full max-w-sm flex-col gap-3'>
         <div className='rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-black p-8'>
           <h1 className='mb-2 text-center text-3xl font-bold tracking-tight ig-gradient-text'>
