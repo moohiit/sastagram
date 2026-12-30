@@ -8,6 +8,8 @@ An Instagram-style social app with photo and video posts, stories, polls and rea
 
 [![CI](https://github.com/moohiit/sastagram/actions/workflows/ci.yml/badge.svg)](https://github.com/moohiit/sastagram/actions/workflows/ci.yml)
 
+![The login page: a 3D scene of photo cards, hearts and a chat bubble next to the sign-in form and its Try the demo button](docs/screenshots/landing.jpg)
+
 | Feed and stories | Chat | Explore |
 |---|---|---|
 | ![Home feed with stories](docs/screenshots/feed.jpg) | ![A chat with a shared post](docs/screenshots/chat.jpg) | ![Explore grid of photos and a video](docs/screenshots/explore.jpg) |
@@ -219,6 +221,13 @@ Rate limit: 60 requests per minute per IP, with standard `RateLimit-*` headers a
 ## License
 
 [MIT](LICENSE)
+
+## More projects
+
+- [AI Playground](https://github.com/moohiit/ai-playground): ten GenAI tools in one Next.js app, plus Splitzy, its AI expense tracker [on Google Play](https://play.google.com/store/apps/details?id=com.moohiit.expensetracker) · [live](https://aiplayground.mohitpatel.org)
+- [PrivateChat](https://github.com/moohiit/PrivateChat): one-to-one chat encrypted in the browser; the servers relay only ciphertext · [live demo](https://chat.mohitpatel.org/demo)
+- [ShopEase](https://github.com/moohiit/e-com-shop): multi-vendor marketplace with one-click shopper, seller and admin demos · [live](https://shopease.mohitpatel.org)
+- [Portfolio](https://github.com/moohiit/portfolio): every project above with its build story · [mohitpatel.org](https://mohitpatel.org)
 
 ## Author
 
