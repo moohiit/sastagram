@@ -3,11 +3,12 @@ import axios from 'axios';
 import { toast } from 'sonner';
 import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, Loader2, LogOut, Users } from 'lucide-react';
+import { ChevronLeft, Loader2, LogOut, UserPlus, Users } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { Input } from '../ui/input';
 import useSocket from '@/hooks/useSocket';
 import { DEMO_HINT, isDemoUser } from '@/lib/demo';
+import AddMemberDialog from './AddMemberDialog';
 
 // Self-contained group chat thread: history + composer + live updates.
 // State is local (not redux) — the DM slice stays untouched.
@@ -21,6 +22,7 @@ const GroupThread = ({ groupId, onBack, onLeft }) => {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [typers, setTypers] = useState({}); // userId -> true
+  const [addOpen, setAddOpen] = useState(false);
   const containerRef = useRef(null);
   const lastTypingEmitRef = useRef(0);
   const stopTypingTimerRef = useRef(null);
@@ -68,10 +70,20 @@ const GroupThread = ({ groupId, onBack, onLeft }) => {
           return next;
         });
     };
+    // Someone was added or left: refresh the member list in the header
+    const onGroupUpdated = ({ conversationId } = {}) => {
+      if (String(conversationId) !== groupId) return;
+      axios
+        .get(`/api/v1/message/group/${groupId}`, { withCredentials: true })
+        .then((response) => response.data.success && setGroup(response.data.group))
+        .catch(() => {});
+    };
+    socket.on('groupUpdated', onGroupUpdated);
     socket.on('newGroupMessage', onGroupMessage);
     socket.on('typingGroup', onTyping);
     socket.on('stopTypingGroup', onStopTyping);
     return () => {
+      socket.off('groupUpdated', onGroupUpdated);
       socket.off('newGroupMessage', onGroupMessage);
       socket.off('typingGroup', onTyping);
       socket.off('stopTypingGroup', onStopTyping);
@@ -193,6 +205,17 @@ const GroupThread = ({ groupId, onBack, onLeft }) => {
             {group?.participants?.map((p) => p.username).join(', ')}
           </p>
         </div>
+        {/* Only the admin adds people; the demo account cannot change its seeded group */}
+        {group?.admin === user?._id && !isDemoUser(user) && (
+          <button
+            onClick={() => setAddOpen(true)}
+            title='Add people'
+            aria-label='Add people'
+            className='p-1.5 text-zinc-500 dark:text-zinc-400 hover:text-blue-500 cursor-pointer'
+          >
+            <UserPlus size={18} />
+          </button>
+        )}
         {/* The shared demo account cannot leave its seeded group (server rule) */}
         <button
           onClick={leave}
@@ -203,6 +226,8 @@ const GroupThread = ({ groupId, onBack, onLeft }) => {
           <LogOut size={18} />
         </button>
       </div>
+
+      <AddMemberDialog open={addOpen} onOpenChange={setAddOpen} group={group} onAdded={setGroup} />
 
       {/* Messages */}
       <div ref={containerRef} className='flex-1 min-h-0 overflow-y-auto px-4 py-3'>

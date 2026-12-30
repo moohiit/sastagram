@@ -36,7 +36,7 @@ describe('Like writes (Stage 3)', () => {
 
     for (let i = 0; i < 2; i++) {
       const res = await request(app)
-        .get(`/api/v1/post/${post._id}/like`)
+        .post(`/api/v1/post/${post._id}/like`)
         .set('Cookie', bob.cookie);
       expect(res.status).toBe(200);
     }
@@ -55,9 +55,9 @@ describe('Like writes (Stage 3)', () => {
   it('unliking removes the Like doc', async () => {
     const post = await makePost();
 
-    await request(app).get(`/api/v1/post/${post._id}/like`).set('Cookie', bob.cookie);
+    await request(app).post(`/api/v1/post/${post._id}/like`).set('Cookie', bob.cookie);
     const res = await request(app)
-      .get(`/api/v1/post/${post._id}/dislike`)
+      .post(`/api/v1/post/${post._id}/dislike`)
       .set('Cookie', bob.cookie);
     expect(res.status).toBe(200);
 
@@ -70,7 +70,7 @@ describe('Like writes (Stage 3)', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
 
     const res = await request(app)
-      .get(`/api/v1/post/${post._id}/like`)
+      .post(`/api/v1/post/${post._id}/like`)
       .set('Cookie', bob.cookie);
     expect(res.status).toBe(500);
     expect(await Like.countDocuments({ user: bob.user._id, post: post._id })).toBe(0);
@@ -80,7 +80,7 @@ describe('Like writes (Stage 3)', () => {
 describe('Follow writes (Stage 3)', () => {
   it('follow creates a Follow doc, unfollow removes it, and reads agree', async () => {
     const follow = await request(app)
-      .get(`/api/v1/user/followorunfollow/${alice.user._id}`)
+      .post(`/api/v1/user/followorunfollow/${alice.user._id}`)
       .set('Cookie', bob.cookie);
     expect(follow.status).toBe(200);
     expect(follow.body.type).toBe('follow');
@@ -95,7 +95,7 @@ describe('Follow writes (Stage 3)', () => {
     expect(profile.body.user.followersCount).toBe(1);
 
     const unfollow = await request(app)
-      .get(`/api/v1/user/followorunfollow/${alice.user._id}`)
+      .post(`/api/v1/user/followorunfollow/${alice.user._id}`)
       .set('Cookie', bob.cookie);
     expect(unfollow.status).toBe(200);
     expect(unfollow.body.type).toBe('unfollow');
@@ -109,7 +109,7 @@ describe('Follow writes (Stage 3)', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
 
     const res = await request(app)
-      .get(`/api/v1/user/followorunfollow/${alice.user._id}`)
+      .post(`/api/v1/user/followorunfollow/${alice.user._id}`)
       .set('Cookie', bob.cookie);
     expect(res.status).toBe(500);
     expect(

@@ -9,6 +9,8 @@ import { PersistGate } from "redux-persist/integration/react";
 import store from './redux/store.js'
 import persistStore from 'redux-persist/es/persistStore'
 import { registerServiceWorker } from './lib/push.js'
+import axios from 'axios'
+import { setAuthUser } from './redux/authSlice'
 
 // Register the push service worker only where it can actually work:
 // production builds (HTTPS) or localhost dev. Best-effort — never blocks boot.
@@ -29,6 +31,18 @@ function ThemedToaster() {
   }, [])
   return <Toaster theme={theme} />
 }
+
+// A session can end on the server (password changed or reset on another
+// device, account deleted). When the API says 401, forget the saved user so
+// the pages that need one send the visitor to the login page.
+const SIGN_IN_PATHS = /\/api\/v1\/user\/(login|register|demo-login|password\/(forgot|reset|change)|account)$/
+axios.interceptors.response.use(undefined, (error) => {
+  const url = error.config?.url || ''
+  if (error.response?.status === 401 && url.startsWith('/api/v1/') && !SIGN_IN_PATHS.test(url) && store.getState().auth.user) {
+    store.dispatch(setAuthUser(null))
+  }
+  return Promise.reject(error)
+})
 
 let persistor = persistStore(store)
 createRoot(document.getElementById('root')).render(

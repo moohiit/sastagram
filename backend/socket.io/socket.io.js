@@ -1,7 +1,7 @@
 import { Server } from "socket.io";
 import express from "express";
 import http from "http";
-import jwt from "jsonwebtoken";
+import { readSession } from "../utils/session.js";
 import cookie from "cookie";
 import { User } from "../models/user.model.js";
 
@@ -50,13 +50,15 @@ export const isUserOnline = (userId) => Boolean(localSockets[userId]?.size);
 
 // Authenticate every socket connection with the same JWT cookie the REST API
 // uses. The client-supplied query userId is never trusted.
-io.use((socket, next) => {
+io.use(async (socket, next) => {
   try {
     const rawCookies = socket.handshake.headers.cookie;
     if (!rawCookies) return next(new Error("Authentication required"));
     const { token } = cookie.parse(rawCookies);
     if (!token) return next(new Error("Authentication required"));
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    // Same check as the REST API: refused after a password change or account deletion.
+    const decoded = await readSession(token);
+    if (!decoded) return next(new Error("Authentication failed"));
     socket.userId = decoded.userId;
     return next();
   } catch {

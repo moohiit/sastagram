@@ -3,7 +3,7 @@ import { Post } from "../models/post.model.js";
 import { User } from "../models/user.model.js";
 import { Like } from "../models/like.model.js";
 import { Follow } from "../models/follow.model.js";
-import { isAiEnabled, embedText } from "../utils/gemini.js";
+import { isAiEnabled, embedQuery } from "../utils/gemini.js";
 
 // Public, unauthenticated read-only API (/api/public/v1).
 //
@@ -176,7 +176,7 @@ export const searchPublicPosts = async (req, res) => {
 
     if (isAiEnabled()) {
       try {
-        const queryVector = await embedText(q);
+        const queryVector = await embedQuery(q);
         let posts = await Post.aggregate([
           {
             $vectorSearch: {
@@ -207,8 +207,8 @@ export const searchPublicPosts = async (req, res) => {
           mode: "semantic",
         });
       } catch (error) {
-        // Fall through to text search (e.g. no Atlas vector index, API error)
-        console.error("Semantic search failed, falling back to text:", error.message);
+        // Fall through to text search (no Atlas vector index, API error, short query, daily cap)
+        if (!error.quiet) console.error("Semantic search failed, falling back to text:", error.message);
       }
     }
 

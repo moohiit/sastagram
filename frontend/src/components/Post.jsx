@@ -73,7 +73,7 @@ function Post({ post }) {
     }
     try {
       const action = nextLiked ? 'like' : 'dislike'
-      const response = await axios.get(`/api/v1/post/${post._id}/${action}`, {
+      const response = await axios.post(`/api/v1/post/${post._id}/${action}`, {}, {
         withCredentials: true,
       })
       if (!response.data.success) setLikeState(!nextLiked)
@@ -142,7 +142,7 @@ function Post({ post }) {
   const bookmarkHandler = async () => {
     if (!requireLogin()) return
     try {
-      const response = await axios.get(`/api/v1/post/${post._id}/bookmark`, {
+      const response = await axios.post(`/api/v1/post/${post._id}/bookmark`, {}, {
         withCredentials: true,
       })
       if (response?.data.success) {
@@ -185,7 +185,7 @@ function Post({ post }) {
   const toggleFollowHandler = async () => {
     if (!requireLogin()) return
     try {
-      const response = await axios.get(`/api/v1/user/followorunfollow/${post.author._id}`, {
+      const response = await axios.post(`/api/v1/user/followorunfollow/${post.author._id}`, {}, {
         withCredentials: true,
       })
       if (response.data.success) {

@@ -120,6 +120,9 @@ const Login = () => {
               {errors.password ? (
                 <p className='mt-1 text-xs text-red-500'>{errors.password}</p>
               ) : null}
+              <Link to='/forgot-password' className='mt-2 inline-block text-xs font-semibold text-blue-400 hover:text-blue-300'>
+                Forgot password?
+              </Link>
             </div>
             <Button
               type='submit'

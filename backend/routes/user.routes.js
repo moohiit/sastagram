@@ -20,6 +20,8 @@ import {
   getBlockedUsers,
   deleteAccount,
   demoLogin,
+  forgotPassword,
+  resetPassword,
   } from '../controllers/user.controller.js';
 import { isAuthenticated, optionalAuth } from '../middlewares/isAuthenticated.js';
 import { imageUpload, uploadLimiter } from '../middlewares/multer.js';
@@ -31,14 +33,16 @@ router.post('/register', register);
 router.post('/login', login);
 // One-click demo: resets the shared demo account, then logs in as it
 router.post('/demo-login', demoLogin);
-router.get('/logout', logout);
+router.post('/password/forgot', forgotPassword);
+router.post('/password/reset', resetPassword);
+router.post('/logout', logout);
 router.get('/me', isAuthenticated, getMe);
 router.get('/search', optionalAuth, searchUsers);
 router.get('/:id/profile', optionalAuth, getProfile);
 // blockDemo: the shared demo account keeps its profile, password and privacy
 router.post('/profile/edit', isAuthenticated, blockDemo, uploadLimiter, imageUpload.single('profilePicture'), editProfile);
 router.get('/suggested',isAuthenticated, getSuggestedUsers)
-router.get('/followorunfollow/:id', isAuthenticated, followOrUnfollow);
+router.post('/followorunfollow/:id', isAuthenticated, followOrUnfollow);
 router.get('/search/:id', optionalAuth, searchProfile);
 router.post('/password/change', isAuthenticated, blockDemo, changePassword);
 router.patch('/privacy', isAuthenticated, blockDemo, setPrivacy);

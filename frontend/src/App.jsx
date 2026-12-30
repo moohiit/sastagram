@@ -32,6 +32,8 @@ const Followers = lazy(() => import('./components/Followers'));
 const Following = lazy(() => import('./components/Following'));
 const About = lazy(() => import('./components/About'));
 const Privacy = lazy(() => import('./components/Privacy'));
+const ForgotPassword = lazy(() => import('./components/ForgotPassword'));
+const ResetPassword = lazy(() => import('./components/ResetPassword'));
 
 const PageLoader = () => (
   <div className='flex justify-center items-center min-h-[60vh]'>
@@ -133,6 +135,16 @@ const browserRouter = createBrowserRouter([
   {
     path: "/login",
     element: <Login />,
+    errorElement: <RouteError />
+  },
+  {
+    path: "/forgot-password",
+    element: lazily(<ForgotPassword />),
+    errorElement: <RouteError />
+  },
+  {
+    path: "/reset-password",
+    element: lazily(<ResetPassword />),
     errorElement: <RouteError />
   }
 ])

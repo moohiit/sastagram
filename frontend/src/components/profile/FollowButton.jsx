@@ -8,7 +8,7 @@ import { Button } from '../ui/button';
 import useRequireLogin from '@/hooks/useRequireLogin';
 
 // Reusable follow/unfollow toggle. Keeps the existing
-// GET /api/v1/user/followorunfollow/:id contract and authSlice update.
+// POST /api/v1/user/followorunfollow/:id contract and authSlice update.
 // Guests see the Follow button too — clicking it routes them to /login.
 // variant="link" renders the IG-sidebar textual blue link instead of a button.
 const FollowButton = ({ userId, className = '', variant = 'button', initialRequested = false }) => {
@@ -27,7 +27,7 @@ const FollowButton = ({ userId, className = '', variant = 'button', initialReque
     if (loading) return;
     try {
       setLoading(true);
-      const response = await axios.get(`/api/v1/user/followorunfollow/${userId}`, {
+      const response = await axios.post(`/api/v1/user/followorunfollow/${userId}`, {}, {
         withCredentials: true,
       });
       if (response.data.success) {

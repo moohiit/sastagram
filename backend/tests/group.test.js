@@ -156,4 +156,33 @@ describe('group unread counts and shared posts', () => {
     expect(row.lastMessage).toBe('Shared a post');
     expect(row.unread).toBe(1);
   });
+
+  it('adding a member returns the new member list and refuses duplicates and blocked people', async () => {
+    const created = await createGroup();
+    const groupId = created.body.group._id;
+    const eve = await createUserAndLogin({ username: 'groupeve', email: 'groupeve@example.com' });
+    const fay = await createUserAndLogin({ username: 'groupfay', email: 'groupfay@example.com' });
+
+    const added = await request(app)
+      .post(`/api/v1/message/group/${groupId}/members`)
+      .set('Cookie', ada.cookie)
+      .send({ userId: eve.user._id });
+    expect(added.status).toBe(200);
+    expect(added.body.group.participants.map((p) => p.username)).toContain('groupeve');
+
+    const again = await request(app)
+      .post(`/api/v1/message/group/${groupId}/members`)
+      .set('Cookie', ada.cookie)
+      .send({ userId: eve.user._id });
+    expect(again.status).toBe(400);
+
+    await request(app).post(`/api/v1/user/block/${ada.user._id}`).set('Cookie', fay.cookie).expect(200);
+    const blocked = await request(app)
+      .post(`/api/v1/message/group/${groupId}/members`)
+      .set('Cookie', ada.cookie)
+      .send({ userId: fay.user._id });
+    expect(blocked.status).toBe(403);
+    const group = await Conversation.findById(groupId);
+    expect(group.participants.map(String)).not.toContain(String(fay.user._id));
+  });
 });

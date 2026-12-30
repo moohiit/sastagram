@@ -22,7 +22,7 @@ const useLogout = () => {
   return useCallback(
     async ({ to = '/login', silent = false } = {}) => {
       try {
-        const response = await axios.get('/api/v1/user/logout', { withCredentials: true });
+        const response = await axios.post('/api/v1/user/logout', {}, { withCredentials: true });
         if (response.data.success) {
           logoutRedirect = to;
           clearTimeout(logoutRedirectTimer);

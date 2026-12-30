@@ -12,7 +12,10 @@
     "test": "vitest run",
     "migrate:social-graph": "node backend/scripts/backfillSocialGraph.js",
     "migrate:hashtags": "node backend/scripts/backfillHashtags.js",
-    "migrate:drop-social-arrays": "node backend/scripts/dropSocialGraphArrays.js"
+    "migrate:drop-social-arrays": "node backend/scripts/dropSocialGraphArrays.js",
+    "admin:remove-post": "node backend/scripts/removePost.js",
+    "admin:remove-account": "node backend/scripts/removeAccount.js",
+    "backfill:ai": "node backend/scripts/backfillPostAI.js"
   },
   "keywords": [],
   "author": "Mohit Patel",

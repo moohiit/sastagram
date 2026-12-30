@@ -54,7 +54,7 @@ describe('private accounts', () => {
 
     // Follow becomes a request
     const follow = await request(app)
-      .get(`/api/v1/user/followorunfollow/${priya.user._id}`)
+      .post(`/api/v1/user/followorunfollow/${priya.user._id}`)
       .set('Cookie', sam.cookie);
     expect(follow.body.type).toBe('requested');
     expect(await Follow.exists({ follower: sam.user._id, following: priya.user._id })).toBeNull();
@@ -100,7 +100,7 @@ describe('blocking', () => {
     expect(await Follow.exists({ follower: sam.user._id, following: priya.user._id })).toBeNull();
 
     const follow = await request(app)
-      .get(`/api/v1/user/followorunfollow/${priya.user._id}`)
+      .post(`/api/v1/user/followorunfollow/${priya.user._id}`)
       .set('Cookie', sam.cookie);
     expect(follow.status).toBe(403);
 

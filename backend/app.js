@@ -96,6 +96,15 @@ if (!isTest) {
   app.use('/api/v1/user/register', authLimiter);
   app.use('/api/v1/user/login', authLimiter);
   app.use('/api/v1/user/demo-login', demoLoginLimiter);
+  const passwordResetLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 8,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, message: "Too many attempts, please try again later" },
+  });
+  app.use('/api/v1/user/password/forgot', passwordResetLimiter);
+  app.use('/api/v1/user/password/reset', passwordResetLimiter);
   app.use('/api/v1/client-error', clientErrorLimiter);
   app.use('/api/v1', apiLimiter);
   app.use('/api/public/v1', publicApiLimiter);

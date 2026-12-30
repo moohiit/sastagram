@@ -12,11 +12,12 @@ import { notify } from "../utils/notify.js";
 import { isToxicComment } from "../utils/moderation.js";
 import { extractHashtags, notifyMentions } from "../utils/textEntities.js";
 import { enrichPostAI } from "../utils/postAI.js";
-import { isAiEnabled, embedText } from "../utils/gemini.js";
+import { isAiEnabled, embedQuery } from "../utils/gemini.js";
 import { io } from "../socket.io/socket.io.js";
 import { refuseDemo } from "../middlewares/demoGuard.js";
 import { DEMO_UPLOAD_TAG, isSeedMediaUrl } from "../demo/media.js";
 import { canViewAuthor } from "../utils/visibility.js";
+import { removePost } from "../utils/removal.js";
 
 const POLL_QUESTION_MAX = 150;
 const POLL_OPTION_MAX = 80;
@@ -818,44 +819,7 @@ export const deletePost = async (req, res) => {
       });
     }
 
-    //delete the post
-    await Post.findByIdAndDelete(postId);
-
-    // Delete the media from Cloudinary (public_id = last URL segment sans
-    // extension; videos live under the video resource type)
-    try {
-      const source = post.mediaType === "video" ? post.video : post.image;
-      const publicId = source?.split("/").pop().split(".")[0];
-      // Seed media of the demo world is shared by every reset: never delete it
-      if (publicId && !isSeedMediaUrl(source)) {
-        await cloudinary.uploader.destroy(publicId, {
-          resource_type: post.mediaType === "video" ? "video" : "image",
-        });
-      }
-    } catch (e) {
-      console.error("Cloudinary cleanup failed:", e.message);
-    }
-
-    //now also remove post id from user post (atomic — a concurrent addNewPost
-    //$push can't be clobbered by a whole-array $set)
-    await User.updateOne({ _id: authorId }, { $pull: { posts: post._id } });
-    //delete the associated comments
-    await Comment.deleteMany({ post: postId });
-    //clean up everything else that references the post: Like edges (Stage-2
-    //migration reads would double-count orphans), notifications about it, and
-    //other users' bookmarks (orphans populate as null on their profiles)
-    await Promise.all([
-      Like.deleteMany({ post: post._id }).catch((e) =>
-        console.error("Like cleanup failed:", e.message)
-      ),
-      Notification.deleteMany({ post: post._id }).catch((e) =>
-        console.error("Notification cleanup failed:", e.message)
-      ),
-      User.updateMany(
-        { bookmarks: post._id },
-        { $pull: { bookmarks: post._id } }
-      ).catch((e) => console.error("Bookmark cleanup failed:", e.message)),
-    ]);
+    await removePost(post);
 
     //return response
     return res.status(200).json({
@@ -1122,7 +1086,7 @@ export const searchPosts = async (req, res) => {
 
     if (isAiEnabled()) {
       try {
-        const queryVector = await embedText(q);
+        const queryVector = await embedQuery(q);
         let posts = await Post.aggregate([
           {
             $vectorSearch: {
@@ -1154,8 +1118,8 @@ export const searchPosts = async (req, res) => {
           mode: "semantic",
         });
       } catch (error) {
-        // Fall through to text search (e.g. no Atlas vector index, API error)
-        console.error("Semantic search failed, falling back to text:", error.message);
+        // Fall through to text search (no Atlas vector index, API error, short query, daily cap)
+        if (!error.quiet) console.error("Semantic search failed, falling back to text:", error.message);
       }
     }
 

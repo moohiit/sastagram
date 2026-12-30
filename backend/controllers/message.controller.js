@@ -596,6 +596,13 @@ export const addGroupMember = async (req, res) => {
     if (newMember.isDemo || newMember.isDemoPersona) {
       return refuseDemo(res, SAMPLE_ACCOUNT_MESSAGE);
     }
+    if (group.participants.some((p) => p.toString() === String(userId))) {
+      return res.status(400).json({ success: false, message: "Already in the group" });
+    }
+    // Nobody can be put in a group with someone they blocked, or who blocked them
+    if (await isBlockedEitherWay(req.id, userId)) {
+      return res.status(403).json({ success: false, message: "You can't add this person" });
+    }
     if (group.participants.length >= GROUP_MAX_MEMBERS) {
       return res.status(400).json({ success: false, message: `Groups are capped at ${GROUP_MAX_MEMBERS} members` });
     }
@@ -603,10 +610,13 @@ export const addGroupMember = async (req, res) => {
       { _id: group._id },
       { $addToSet: { participants: userId } }
     );
-    emitToUser(userId, "groupCreated", {
-      group: await Conversation.findById(group._id).populate("participants", "username profilePicture"),
-    });
-    return res.status(200).json({ success: true, message: "Member added" });
+    const updated = await Conversation.findById(group._id).populate("participants", "username profilePicture");
+    emitToUser(String(userId), "groupCreated", { group: updated });
+    // Everyone already in the group refreshes the member list
+    for (const member of group.participants) {
+      emitToUser(member.toString(), "groupUpdated", { conversationId: group._id });
+    }
+    return res.status(200).json({ success: true, message: "Member added", group: updated });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ success: false, message: "Internal server error" });

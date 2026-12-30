@@ -25,6 +25,11 @@ const userSchema = new mongoose.Schema(
     isDemoPersona: { type: Boolean },
     // Stable key that maps a seeded account to its definition in seedData.js
     demoKey: { type: String, select: false },
+    // Raised on every password change; older sessions are refused (utils/session.js)
+    sessionVersion: { type: Number, default: 0 },
+    // Forgot password: SHA-256 of the one-time token sent by email, and when it expires
+    resetTokenHash: { type: String, select: false },
+    resetTokenExpires: { type: Date, select: false },
   },
   { timestamps: true }
 );
@@ -32,5 +37,6 @@ const userSchema = new mongoose.Schema(
 // Sparse: only the handful of demo-world accounts are indexed
 userSchema.index({ isDemo: 1 }, { sparse: true });
 userSchema.index({ isDemoPersona: 1 }, { sparse: true });
+userSchema.index({ resetTokenHash: 1 }, { sparse: true });
 
 export const User = mongoose.model("User", userSchema);

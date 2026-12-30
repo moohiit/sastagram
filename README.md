@@ -35,6 +35,7 @@ The pictures show the demo account and its sample accounts.
 
 ### Accounts
 - Sign up, log in and log out with a JWT in an httpOnly cookie
+- Forgot password: a one-time link by email (Resend) that works for 30 minutes; only a hash of it is stored. Resetting or changing the password signs out every other device
 - Profiles with photo and bio, follower and following lists, suggested accounts
 - Private accounts with follow requests, blocking, password change and account deletion. A private account's posts stay private everywhere: in the feed, on post pages, in comments and likes, in saved posts, and when shared into a chat (a non-follower sees only who posted it)
 - Deleting an account removes its posts, videos, stories and avatar from Cloudinary too; group chats carry on for the other members
@@ -52,7 +53,7 @@ The pictures show the demo account and its sample accounts.
 Hidden automatically when `GEMINI_API_KEY` is not set.
 - Caption suggestions for a photo in three styles
 - Alt text written for each uploaded photo
-- Semantic post search and "More like this" (needs MongoDB Atlas Vector Search; falls back to text search and shared hashtags)
+- Semantic post search and "More like this" (needs MongoDB Atlas Vector Search; falls back to text search and shared hashtags). Each distinct search is embedded once a day at most, comments are checked once per distinct text, and both have a daily cap, so visitors cannot use up the free Gemini quota
 - A warning before posting a comment that looks hurtful
 - Suggested replies in chat
 
@@ -181,6 +182,16 @@ They cover sign-up and login (sign-up signs you in; email and username are uniqu
 Every push and pull request to `main` or `upgrade/**` runs the backend tests and a frontend production build (`.github/workflows/ci.yml`).
 
 ---
+
+## Admin scripts
+
+Run from the project root with the production `MONGO_URI` (and the Cloudinary keys, so media is deleted too) in `.env`. Each shows what it would do first and changes nothing without `--yes`.
+
+| Command | What it does |
+|---|---|
+| `npm run admin:remove-post -- <postId> [--yes]` | Removes a post with its picture or video, comments, likes, notifications and bookmarks |
+| `npm run admin:remove-account -- <username or email> [--yes]` | Removes an account and everything it made; it leaves its group chats, which carry on |
+| `npm run backfill:ai -- [--dry-run] [--limit N]` | Adds alt text and search embeddings to posts that lack them, newest first, slowly enough for Gemini's free tier |
 
 ## API overview
 

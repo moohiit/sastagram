@@ -56,7 +56,7 @@ describe('like / dislike', () => {
     const post = await makePost('likeable');
 
     const like = await request(app)
-      .get(`/api/v1/post/${post._id}/like`)
+      .post(`/api/v1/post/${post._id}/like`)
       .set('Cookie', other.cookie);
     expect(like.status).toBe(200);
     expect(like.body.success).toBe(true);
@@ -64,7 +64,7 @@ describe('like / dislike', () => {
     expect(await Like.countDocuments({ post: post._id, user: other.user._id })).toBe(1);
 
     const dislike = await request(app)
-      .get(`/api/v1/post/${post._id}/dislike`)
+      .post(`/api/v1/post/${post._id}/dislike`)
       .set('Cookie', other.cookie);
     expect(dislike.status).toBe(200);
     expect(await Like.countDocuments({ post: post._id, user: other.user._id })).toBe(0);

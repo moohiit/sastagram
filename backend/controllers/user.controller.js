@@ -1,4 +1,4 @@
-import jwt from "jsonwebtoken";
+import crypto from "node:crypto";
 import mongoose from "mongoose";
 import { User } from "../models/user.model.js";
 import bcrypt from "bcryptjs";
@@ -26,6 +26,9 @@ import { PushSubscription } from "../models/pushSubscription.model.js";
 import { notify } from "../utils/notify.js";
 import { refuseDemo } from "../middlewares/demoGuard.js";
 import { syncDemoWorld } from "../demo/world.js";
+import { endOtherSessions, setAuthCookie } from "../utils/session.js";
+import { escapeHtml, sendEmail } from "../utils/email.js";
+import { removeAccount } from "../utils/removal.js";
 
 // Either direction of a block makes the pair invisible to each other
 export const isBlockedEitherWay = async (a, b) => {
@@ -192,20 +195,9 @@ const sendSession = async (
     bookmarks: account.bookmarks,
     ...(demo ? { isDemo: true } : {}),
   };
-  // Generate the jwt token
-  const token = await jwt.sign(
-    { userId: user._id, ...(demo ? { demo: true } : {}) },
-    process.env.JWT_SECRET,
-    { expiresIn: "1d" }
-  );
+  setAuthCookie(res, account, { demo });
   return res
     .status(status)
-    .cookie("token", token, {
-      httpOnly: true,
-      sameSite: "strict",
-      secure: process.env.NODE_ENV === "production",
-      maxAge: 1 * 24 * 60 * 60 * 1000,
-    })
     .json({
       message: message || (demo ? "Welcome to the demo" : `Welcome back ${user.username}`),
       success: true,
@@ -713,8 +705,11 @@ export const changePassword = async (req, res) => {
       return res.status(401).json({ success: false, message: "Current password is incorrect" });
     }
     user.password = await bcrypt.hash(newPassword, 10);
+    // Signs out every other session; this one gets a fresh cookie.
+    endOtherSessions(user);
     await user.save();
-    return res.status(200).json({ success: true, message: "Password updated" });
+    setAuthCookie(res, user);
+    return res.status(200).json({ success: true, message: "Password updated. Other devices have been signed out." });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ success: false, message: "Internal server error" });
@@ -891,68 +886,97 @@ export const deleteAccount = async (req, res) => {
       return res.status(401).json({ success: false, message: "Password is incorrect" });
     }
 
-    const userId = user._id;
-    const [posts, stories] = await Promise.all([
-      Post.find({ author: userId }).select("_id image video"),
-      Story.find({ author: userId }).select("image"),
-    ]);
-    const postIds = posts.map((p) => p._id);
-
-    // Best-effort Cloudinary cleanup, never blocking the deletion: every
-    // post's picture and video, every story picture and the avatar.
-    // destroyUploadedMedia uses the right resource type for videos and
-    // leaves seed media and anything outside this app's cloud alone.
-    try {
-      await destroyUploadedMedia([
-        ...posts.flatMap((p) => [p.image, p.video]),
-        ...stories.map((s) => s.image),
-        user.profilePicture,
-      ]);
-    } catch (e) {
-      console.error("Cloudinary cleanup failed:", e.message);
-    }
-
-    // Group chats go on for the other members: the account leaves each one
-    // (passing on the admin role) and only an empty group is deleted.
-    // Direct conversations with this account are deleted.
-    const groups = await Conversation.find({ isGroup: true, participants: userId }).select(
-      "participants admin"
-    );
-    for (const group of groups) {
-      const remaining = group.participants.filter((p) => p.toString() !== userId.toString());
-      if (remaining.length === 0) {
-        await Message.deleteMany({ conversation: group._id });
-        await Conversation.deleteOne({ _id: group._id });
-        continue;
-      }
-      const update = { $pull: { participants: userId, reads: { user: userId } } };
-      if (group.admin?.toString() === userId.toString()) update.$set = { admin: remaining[0] };
-      await Conversation.updateOne({ _id: group._id }, update);
-    }
-
-    await Promise.all([
-      Post.deleteMany({ author: userId }),
-      Comment.deleteMany({ $or: [{ author: userId }, { post: { $in: postIds } }] }),
-      Like.deleteMany({ $or: [{ user: userId }, { post: { $in: postIds } }] }),
-      Follow.deleteMany({ $or: [{ follower: userId }, { following: userId }] }),
-      FollowRequest.deleteMany({ $or: [{ from: userId }, { to: userId }] }),
-      Notification.deleteMany({ $or: [{ recipient: userId }, { sender: userId }] }),
-      Story.deleteMany({ author: userId }),
-      Message.deleteMany({ $or: [{ senderId: userId }, { recieverId: userId }] }),
-      Conversation.deleteMany({ isGroup: { $ne: true }, participants: userId }),
-      PushSubscription.deleteMany({ user: userId }),
-      User.updateMany({ blocked: userId }, { $pull: { blocked: userId } }),
-      User.updateMany(
-        { bookmarks: { $in: postIds } },
-        { $pull: { bookmarks: { $in: postIds } } }
-      ),
-    ]);
-    await User.deleteOne({ _id: userId });
+    await removeAccount(user);
 
     return res
       .cookie("token", "", { maxAge: 0 })
       .status(200)
       .json({ success: true, message: "Account deleted" });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ success: false, message: "Internal server error" });
+  }
+};
+
+// ---------------------------------------------------------------- forgot password
+// POST /api/v1/user/password/forgot { email }
+// Always gives the same answer, so the form does not reveal which addresses have
+// accounts. For a real account it emails a link with a one-time token that works
+// for 30 minutes; only the token's SHA-256 is stored.
+const RESET_TTL_MS = 30 * 60 * 1000;
+const RESET_RESEND_MS = 60 * 1000;
+const FORGOT_ANSWER = "If an account uses that address, we've emailed a link to reset the password. It works for 30 minutes.";
+const hashToken = (t) => crypto.createHash("sha256").update(t).digest("hex");
+
+export const forgotPassword = async (req, res) => {
+  try {
+    const { email } = req.body || {};
+    if (typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      return res.status(400).json({ success: false, message: "Please enter a valid email address" });
+    }
+    const user = await User.findOne({ email: email.trim() })
+      .collation(CASE_INSENSITIVE)
+      .select("+resetTokenExpires");
+    const usable = user && !user.isDemo && !user.isDemoPersona;
+    // One email a minute per account at most.
+    const recentlySent =
+      usable && user.resetTokenExpires && user.resetTokenExpires.getTime() - RESET_TTL_MS > Date.now() - RESET_RESEND_MS;
+    if (usable && !recentlySent) {
+      const token = crypto.randomBytes(32).toString("base64url");
+      user.resetTokenHash = hashToken(token);
+      user.resetTokenExpires = new Date(Date.now() + RESET_TTL_MS);
+      await user.save();
+      // The token travels after "#", so it never reaches a server log or a Referer header.
+      const link = `${(process.env.URL || "").replace(/\/$/, "")}/reset-password#token=${token}`;
+      const name = escapeHtml(user.username);
+      try {
+        await sendEmail({
+          to: user.email,
+          subject: "Reset your SastaGram password",
+          text: `Hi ${user.username},\n\nSomeone asked to reset the password of your SastaGram account. Open this link to choose a new one (it works for 30 minutes):\n\n${link}\n\nIf it wasn't you, ignore this email; your password stays the same.`,
+          html: `<div style="font-family:-apple-system,Segoe UI,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#111">
+<h2 style="margin:0 0 12px">Reset your password</h2>
+<p>Hi ${name},</p>
+<p>Someone asked to reset the password of your SastaGram account. The button works for 30 minutes.</p>
+<p style="margin:24px 0"><a href="${escapeHtml(link)}" style="background:#e1306c;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">Choose a new password</a></p>
+<p style="color:#555;font-size:13px">If it wasn't you, ignore this email; your password stays the same.</p>
+</div>`,
+        });
+      } catch (err) {
+        console.error("[forgot-password] email failed:", err.message);
+      }
+    }
+    return res.status(200).json({ success: true, message: FORGOT_ANSWER });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ success: false, message: "Internal server error" });
+  }
+};
+
+// POST /api/v1/user/password/reset { token, password }
+// Sets the new password, signs out every other session and signs this browser in.
+export const resetPassword = async (req, res) => {
+  try {
+    const { token, password } = req.body || {};
+    if (typeof token !== "string" || token.length < 20 || token.length > 100) {
+      return res.status(400).json({ success: false, message: "This reset link is not valid. Ask for a new one." });
+    }
+    if (typeof password !== "string" || password.length < 8) {
+      return res.status(400).json({ success: false, message: "Password must be at least 8 characters" });
+    }
+    const user = await User.findOne({
+      resetTokenHash: hashToken(token),
+      resetTokenExpires: { $gt: new Date() },
+    }).select("+resetTokenHash +resetTokenExpires");
+    if (!user || user.isDemo || user.isDemoPersona) {
+      return res.status(400).json({ success: false, message: "This reset link has expired or was already used. Ask for a new one." });
+    }
+    user.password = await bcrypt.hash(password, 10);
+    user.resetTokenHash = undefined;
+    user.resetTokenExpires = undefined;
+    endOtherSessions(user);
+    await user.save();
+    return await sendSession(res, user, { message: "Password changed. You're signed in." });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ success: false, message: "Internal server error" });

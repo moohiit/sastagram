@@ -269,15 +269,15 @@ describe('demo reset', () => {
       .set('Cookie', cookie)
       .send({ message: 'visitor in the group' });
     expect(groupMessage.status).toBe(201);
-    await request(app).get(`/api/v1/post/${samplePost._id}/like`).set('Cookie', cookie).expect(200);
-    await request(app).get(`/api/v1/post/${samplePost._id}/bookmark`).set('Cookie', cookie).expect(200);
+    await request(app).post(`/api/v1/post/${samplePost._id}/like`).set('Cookie', cookie).expect(200);
+    await request(app).post(`/api/v1/post/${samplePost._id}/bookmark`).set('Cookie', cookie).expect(200);
     await request(app)
       .post(`/api/v1/post/${pollPost._id}/vote`)
       .set('Cookie', cookie)
       .send({ optionIndex: 0 })
       .expect(200);
     const follow = await request(app)
-      .get(`/api/v1/user/followorunfollow/${real.user._id}`)
+      .post(`/api/v1/user/followorunfollow/${real.user._id}`)
       .set('Cookie', cookie);
     expect(follow.body.type).toBe('follow');
     // The visitor also damages the baseline: unsends a seeded message,
@@ -289,7 +289,7 @@ describe('demo reset', () => {
       .delete(`/api/v1/post/comment/${seededComment._id}`)
       .set('Cookie', cookie)
       .expect(200);
-    await request(app).get(`/api/v1/user/followorunfollow/${tara._id}`).set('Cookie', cookie).expect(200);
+    await request(app).post(`/api/v1/user/followorunfollow/${tara._id}`).set('Cookie', cookie).expect(200);
 
     const votesBefore = (await Post.findById(pollPost._id)).poll.options[0].votes.length;
     expect(await Like.exists({ user: user._id, post: samplePost._id })).not.toBeNull();
@@ -331,7 +331,7 @@ describe('demo reset', () => {
   it('leaves real people and what they did with sample posts alone', async () => {
     const samplePost = await seededPost('p08');
     const pollPost = await seededPost('p07');
-    await request(app).get(`/api/v1/post/${samplePost._id}/like`).set('Cookie', real.cookie).expect(200);
+    await request(app).post(`/api/v1/post/${samplePost._id}/like`).set('Cookie', real.cookie).expect(200);
     const comment = await request(app)
       .post(`/api/v1/post/${samplePost._id}/comment`)
       .set('Cookie', real.cookie)
@@ -492,14 +492,14 @@ describe('demo guards', () => {
   it('never sends follow requests, and cannot reply to a real story', async () => {
     expectRefused(
       await request(app)
-        .get(`/api/v1/user/followorunfollow/${privateReal.user._id}`)
+        .post(`/api/v1/user/followorunfollow/${privateReal.user._id}`)
         .set('Cookie', demo.cookie)
     );
     expect(await FollowRequest.countDocuments({ from: demo.user._id })).toBe(0);
 
     // Following a public account is fine, but a story reply is a message
     await request(app)
-      .get(`/api/v1/user/followorunfollow/${real.user._id}`)
+      .post(`/api/v1/user/followorunfollow/${real.user._id}`)
       .set('Cookie', demo.cookie)
       .expect(200);
     const story = await Story.create({ image: 'https://example.com/s.jpg', author: real.user._id });
@@ -512,8 +512,8 @@ describe('demo guards', () => {
   });
 
   it('may like, bookmark, vote and follow, without notifying real people', async () => {
-    await request(app).get(`/api/v1/post/${realPost._id}/like`).set('Cookie', demo.cookie).expect(200);
-    await request(app).get(`/api/v1/post/${realPost._id}/bookmark`).set('Cookie', demo.cookie).expect(200);
+    await request(app).post(`/api/v1/post/${realPost._id}/like`).set('Cookie', demo.cookie).expect(200);
+    await request(app).post(`/api/v1/post/${realPost._id}/bookmark`).set('Cookie', demo.cookie).expect(200);
     const pollPost = await seededPost('p04');
     await request(app)
       .post(`/api/v1/post/${pollPost._id}/vote`)
@@ -634,7 +634,7 @@ describe('the demo account is invisible to everyone else', () => {
   });
 
   it('cannot be followed or messaged by a real user', async () => {
-    const follow = await get(`/api/v1/user/followorunfollow/${demo.user._id}`, real.cookie);
+    const follow = await request(app).post(`/api/v1/user/followorunfollow/${demo.user._id}`).set("Cookie", real.cookie);
     expect(follow.status).toBe(403);
     expect(await Follow.exists({ follower: real.user._id, following: demo.user._id })).toBeNull();
     expect(await FollowRequest.countDocuments({ to: demo.user._id })).toBe(0);
@@ -658,7 +658,7 @@ describe('the demo account is invisible to everyone else', () => {
 
   it('sample accounts can be followed but take no messages', async () => {
     const tara = await persona('tara');
-    const follow = await get(`/api/v1/user/followorunfollow/${tara._id}`, real.cookie);
+    const follow = await request(app).post(`/api/v1/user/followorunfollow/${tara._id}`).set("Cookie", real.cookie);
     expect(follow.status).toBe(200);
     expect(follow.body.type).toBe('follow');
     // ...and nobody is notified, because nobody reads a sample account
