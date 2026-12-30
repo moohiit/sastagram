@@ -27,7 +27,7 @@ import { notify } from "../utils/notify.js";
 import { refuseDemo } from "../middlewares/demoGuard.js";
 import { syncDemoWorld } from "../demo/world.js";
 import { endOtherSessions, setAuthCookie } from "../utils/session.js";
-import { escapeHtml, sendEmail } from "../utils/email.js";
+import { emailEnabled, escapeHtml, sendEmail } from "../utils/email.js";
 import { removeAccount } from "../utils/removal.js";
 
 // Either direction of a block makes the pair invisible to each other
@@ -913,6 +913,10 @@ export const forgotPassword = async (req, res) => {
     const { email } = req.body || {};
     if (typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       return res.status(400).json({ success: false, message: "Please enter a valid email address" });
+    }
+    // No mail service configured on a live server: say so rather than pretend.
+    if (process.env.NODE_ENV === "production" && !emailEnabled()) {
+      return res.status(503).json({ success: false, message: "Password reset by email isn't available right now. Please try again later." });
     }
     const user = await User.findOne({ email: email.trim() })
       .collation(CASE_INSENSITIVE)
