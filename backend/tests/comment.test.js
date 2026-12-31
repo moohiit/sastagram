@@ -112,3 +112,37 @@ describe('comment likes', () => {
     expect(shaped.likes).toBeUndefined();
   });
 });
+
+describe('comment pages', () => {
+  it('pages by top-level comment, oldest first, with each page carrying its replies', async () => {
+    const post = await makePost();
+    // Five top-level comments, the second with two replies
+    const tops = [];
+    for (let i = 0; i < 5; i++) {
+      tops.push(await Comment.create({ text: `top ${i}`, author: bob.user._id, post: post._id }));
+    }
+    for (const text of ['reply a', 'reply b']) {
+      await Comment.create({ text, author: alice.user._id, post: post._id, parent: tops[1]._id });
+    }
+    const page = (query) =>
+      request(app).get(`/api/v1/post/${post._id}/comment/all${query}`).set('Cookie', bob.cookie);
+
+    const first = await page('?limit=2');
+    expect(first.status).toBe(200);
+    expect(first.body.comments.map((c) => c.text)).toEqual(['top 0', 'top 1', 'reply a', 'reply b']);
+    expect(first.body.nextCursor).toBe(tops[1]._id.toString());
+
+    const second = await page(`?limit=2&cursor=${first.body.nextCursor}`);
+    expect(second.body.comments.map((c) => c.text)).toEqual(['top 2', 'top 3']);
+    const third = await page(`?limit=2&cursor=${second.body.nextCursor}`);
+    expect(third.body.comments.map((c) => c.text)).toEqual(['top 4']);
+    expect(third.body.nextCursor).toBeNull();
+
+    // Without paging parameters a short thread comes back whole, as before
+    const all = await page('');
+    expect(all.body.comments).toHaveLength(7);
+    expect(all.body.nextCursor).toBeNull();
+
+    expect((await page('?cursor=nope')).status).toBe(400);
+  });
+});

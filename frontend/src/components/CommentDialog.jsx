@@ -5,13 +5,18 @@ import { Link } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar'
-import { Heart, Trash2, X } from 'lucide-react'
+import { Heart, Loader2, Trash2, X } from 'lucide-react'
 import { cdn } from '@/lib/cdn'
 import { timeAgo } from '@/lib/utils'
 import { updatePostById } from '@/redux/postSlice'
 import RichText from './feed/RichText'
 import useRequireLogin from '@/hooks/useRequireLogin'
 import { isDemoUser } from '@/lib/demo'
+import PropTypes from 'prop-types'
+import { postShape } from '@/lib/propShapes'
+
+// Top-level comments per page (each page also brings their replies)
+const COMMENT_PAGE = 30
 
 // Instagram-style comments dialog: image left / thread right on desktop,
 // stacked on mobile. Keeps redux feed state in sync; also works for posts
@@ -25,25 +30,33 @@ function CommentDialog({ open, setOpen, post }) {
   const feedPost = posts.find((p) => p._id === post._id)
   const [localComments, setLocalComments] = useState(post.comments || [])
   const comments = localComments
+  const [nextCursor, setNextCursor] = useState(null)
+  const [loadingMore, setLoadingMore] = useState(false)
 
   const [comment, setComment] = useState('')
   const [replyTo, setReplyTo] = useState(null) // comment being replied to
   // The shared demo account may comment on its own posts only (server rule)
   const demoCommentsOff = isDemoUser(user) && post.author?._id !== user._id
 
-  // The feed only carries a capped comment preview — load the full thread
-  // when the dialog opens.
+  const fetchCommentPage = (cursor) =>
+    axios.get(`/api/v1/post/${post._id}/comment/all`, {
+      params: { limit: COMMENT_PAGE, ...(cursor ? { cursor } : {}) },
+      withCredentials: true,
+    })
+
+  // The feed only carries a capped comment preview — load the first page of
+  // the thread when the dialog opens.
   useEffect(() => {
     if (!open) return
     setLocalComments(feedPost?.comments || post.comments || [])
+    setNextCursor(null)
     let cancelled = false
     const fetchComments = async () => {
       try {
-        const response = await axios.get(`/api/v1/post/${post._id}/comment/all`, {
-          withCredentials: true,
-        })
+        const response = await fetchCommentPage(null)
         if (!cancelled && response.data.success) {
           setLocalComments(response.data.comments || [])
+          setNextCursor(response.data.nextCursor || null)
         }
       } catch (error) {
         console.error(error)
@@ -56,14 +69,37 @@ function CommentDialog({ open, setOpen, post }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, post._id])
 
-  const syncComments = (updatedComments) => {
+  const loadMoreComments = async () => {
+    if (loadingMore || !nextCursor) return
+    setLoadingMore(true)
+    try {
+      const response = await fetchCommentPage(nextCursor)
+      if (response.data.success) {
+        setLocalComments((prev) => {
+          const seen = new Set(prev.map((c) => c._id))
+          return [...prev, ...(response.data.comments || []).filter((c) => !seen.has(c._id))]
+        })
+        setNextCursor(response.data.nextCursor || null)
+      }
+    } catch (error) {
+      console.error(error)
+      toast.error('Could not load more comments')
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
+  // `change` is how many comments were added (or removed, when negative).
+  // Only part of a long thread may be loaded here, so the feed's count moves
+  // by that much and is not recounted from this list.
+  const syncComments = (updatedComments, change) => {
     setLocalComments(updatedComments)
     if (feedPost) {
-      // Keep the feed's preview + count in sync without replacing the array
+      const count = feedPost.commentsCount ?? feedPost.comments?.length ?? 0
       dispatch(
         updatePostById({
           _id: post._id,
-          changes: { comments: updatedComments, commentsCount: updatedComments.length },
+          changes: { comments: updatedComments, commentsCount: Math.max(0, count + change) },
         })
       )
     }
@@ -87,7 +123,7 @@ function CommentDialog({ open, setOpen, post }) {
         return
       }
       if (response.data.success) {
-        syncComments([...comments, response.data.comment])
+        syncComments([...comments, response.data.comment], 1)
         setComment('')
         setReplyTo(null)
       }
@@ -106,7 +142,10 @@ function CommentDialog({ open, setOpen, post }) {
       if (response.data.success) {
         // Server removes the comment plus its replies
         const removed = new Set(response.data.removedIds || [response.data.commentId])
-        syncComments(comments.filter((cmnt) => !removed.has(cmnt._id)))
+        syncComments(
+          comments.filter((cmnt) => !removed.has(cmnt._id)),
+          -removed.size
+        )
         toast.success('Comment deleted')
       }
     } catch (error) {
@@ -275,6 +314,19 @@ function CommentDialog({ open, setOpen, post }) {
                   </React.Fragment>
                 ))
               })()}
+
+              {nextCursor && (
+                <div className='flex justify-center'>
+                  <button
+                    onClick={loadMoreComments}
+                    disabled={loadingMore}
+                    className='flex items-center gap-1.5 text-sm font-semibold text-blue-400 hover:text-blue-300 disabled:opacity-60 cursor-pointer'
+                  >
+                    {loadingMore && <Loader2 className='h-4 w-4 animate-spin' />}
+                    Load more comments
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Add comment */}
@@ -331,6 +383,12 @@ function CommentDialog({ open, setOpen, post }) {
       </DialogContent>
     </Dialog>
   )
+}
+
+CommentDialog.propTypes = {
+  open: PropTypes.bool.isRequired,
+  setOpen: PropTypes.func.isRequired,
+  post: postShape.isRequired,
 }
 
 export default CommentDialog

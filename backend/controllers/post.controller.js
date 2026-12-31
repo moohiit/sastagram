@@ -297,58 +297,49 @@ export const getAllPost = async (req, res) => {
   }
 };
 
-//Get user posts — cursor-paginated (?cursor=<lastPostId>&limit=30)
-export const getUserPost = async (req, res) => {
-  try {
-    const authorId = req.id;
-    const limit = Math.min(parseInt(req.query.limit, 10) || 30, 100);
-    const { cursor } = req.query;
-    if (cursor && !mongoose.isValidObjectId(cursor)) {
-      return res.status(400).json({ success: false, message: "Invalid cursor" });
-    }
-    const query = { author: authorId };
-    if (cursor) query._id = { $lt: cursor };
-    const userPosts = await Post.find(query)
-      .sort({ _id: -1 })
-      .limit(limit + 1)
-      .select("-embedding")
-      .populate({
-        path: "author",
-        select: "username profilePicture",
-      });
-    const hasMore = userPosts.length > limit;
-    if (hasMore) userPosts.pop();
-    const payload = await attachLikeInfo(userPosts, req.id);
-    return res.status(200).json({
-      message: "Posts fetched successfully",
-      success: true,
-      posts: payload,
-      nextCursor: hasMore ? payload[payload.length - 1]._id : null,
-    });
-  } catch (error) {
-    console.log(error);
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
-  }
-};
-
 // GET /api/v1/post/explore — engagement-ranked feed. Score is a classic
 // gravity formula over the Stage-2 edge collections:
 //   (3·likes + 2·comments + 1) / (ageHours + 2)^1.5
 // Candidate pool is the newest 500 visible posts, so ranking stays cheap.
+//
+// Paged with ?cursor= from the previous answer's nextCursor. The order is by
+// score, not by date, so the cursor is "<rankedAtMs>.<offset>": a position in
+// the ranking plus the time the first page was ranked at. Later pages rank
+// the same posts at that same time, so the order does not shift while someone
+// scrolls (posts made after that wait for the next visit).
+const EXPLORE_POOL = 500;
+const parseExploreCursor = (cursor) => {
+  const match = /^(\d{1,15})\.(\d{1,4})$/.exec(cursor);
+  if (!match) return null;
+  const rankedAt = Number(match[1]);
+  const offset = Number(match[2]);
+  if (rankedAt > Date.now() + 60_000 || offset >= EXPLORE_POOL) return null;
+  return { rankedAt: new Date(rankedAt), offset };
+};
+
 export const getExplorePosts = async (req, res) => {
   try {
     const limit = Math.min(parseInt(req.query.limit, 10) || 30, 60);
-    const match = {};
+    let rankedAt = new Date();
+    let offset = 0;
+    if (req.query.cursor) {
+      const parsed = parseExploreCursor(String(req.query.cursor));
+      if (!parsed) {
+        return res.status(400).json({ success: false, message: "Invalid cursor" });
+      }
+      ({ rankedAt, offset } = parsed);
+    }
+    // Ids start with their creation second, so this keeps the posts that
+    // existed when the ranking was made
+    const idsBefore = mongoose.Types.ObjectId.createFromTime(Math.floor(rankedAt.getTime() / 1000) + 1);
+    const match = { _id: { $lt: idsBefore } };
     const hidden = await hiddenAuthorIds(req.id);
     if (hidden) match.author = { $nin: hidden };
 
     const posts = await Post.aggregate([
       { $match: match },
       { $sort: { _id: -1 } },
-      { $limit: 500 },
+      { $limit: EXPLORE_POOL },
       {
         $lookup: {
           from: "likes",
@@ -372,7 +363,7 @@ export const getExplorePosts = async (req, res) => {
           likesCount: { $ifNull: [{ $arrayElemAt: ["$likeDocs.n", 0] }, 0] },
           commentsCount: { $ifNull: [{ $arrayElemAt: ["$commentDocs.n", 0] }, 0] },
           ageHours: {
-            $divide: [{ $subtract: ["$$NOW", "$createdAt"] }, 3600000],
+            $divide: [{ $subtract: [rankedAt, "$createdAt"] }, 3600000],
           },
         },
       },
@@ -393,7 +384,9 @@ export const getExplorePosts = async (req, res) => {
         },
       },
       { $sort: { score: -1, _id: -1 } },
-      { $limit: limit },
+      { $skip: offset },
+      // One extra to know whether another page exists
+      { $limit: Math.min(limit + 1, EXPLORE_POOL - offset) },
       {
         $lookup: {
           from: "users",
@@ -406,6 +399,8 @@ export const getExplorePosts = async (req, res) => {
       { $unwind: { path: "$author", preserveNullAndEmptyArrays: true } },
       { $project: { embedding: 0, likes: 0, likeDocs: 0, commentDocs: 0, comments: 0 } },
     ]);
+    const hasMore = posts.length > limit;
+    if (hasMore) posts.pop();
 
     // likedByMe for the viewer (counts already computed above)
     const mine = req.id
@@ -416,7 +411,11 @@ export const getExplorePosts = async (req, res) => {
     const mineSet = new Set(mine.map((l) => l.post.toString()));
     for (const p of posts) p.likedByMe = mineSet.has(p._id.toString());
 
-    return res.status(200).json({ success: true, posts });
+    return res.status(200).json({
+      success: true,
+      posts,
+      nextCursor: hasMore ? `${rankedAt.getTime()}.${offset + limit}` : null,
+    });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ success: false, message: "Internal server error" });
@@ -753,25 +752,44 @@ export const addComment = async (req, res) => {
   }
 };
 
-//Get comments of a post controller
+// GET /api/v1/post/:id/comment/all — the comment thread, oldest first.
+// Paged by top-level comment (?limit=, default 50, at most 100, and
+// ?cursor=<last top-level comment id>); each page carries all the replies of
+// its comments. nextCursor is null on the last page. The answer keeps the
+// old shape (one flat `comments` array), so older clients still work.
+const COMMENT_PAGE_DEFAULT = 50;
+const COMMENT_PAGE_MAX = 100;
 export const getPostComments = async (req, res) => {
   try {
     const postId = req.params.id;
+    const limit = Math.min(parseInt(req.query.limit, 10) || COMMENT_PAGE_DEFAULT, COMMENT_PAGE_MAX);
+    const { cursor } = req.query;
+    if (cursor && !mongoose.isValidObjectId(cursor)) {
+      return res.status(400).json({ success: false, message: "Invalid cursor" });
+    }
     // Comments on a private author's post are as private as the post
     const post = await Post.findById(postId).select("author");
     if (post && !(await canViewAuthor(post.author, req.id))) {
       return res.status(404).json({ message: "Post not found", success: false });
     }
-    const comments = await Comment.find({ post: postId }).populate({
-      path: "author",
-      select: "username profilePicture",
-    });
-    if (!comments) {
-      return res.status(404).json({
-        message: "Comments not found",
-        success: false,
-      });
-    }
+    const authorFields = { path: "author", select: "username profilePicture" };
+    const topQuery = { post: postId, parent: null };
+    if (cursor) topQuery._id = { $gt: cursor };
+    const topLevel = await Comment.find(topQuery)
+      .sort({ _id: 1 })
+      .limit(limit + 1)
+      .populate(authorFields);
+    const hasMore = topLevel.length > limit;
+    if (hasMore) topLevel.pop();
+    const replies = topLevel.length
+      ? await Comment.find({ post: postId, parent: { $in: topLevel.map((c) => c._id) } })
+          .sort({ _id: 1 })
+          .populate(authorFields)
+      : [];
+    // Oldest first, as before paging
+    const comments = [...topLevel, ...replies].sort((a, b) =>
+      a._id.toString().localeCompare(b._id.toString())
+    );
 
     // Expose like counts/flags, never the id arrays
     const shaped = comments.map((c) => {
@@ -784,11 +802,11 @@ export const getPostComments = async (req, res) => {
       return obj;
     });
 
-    //return the response
     return res.status(200).json({
       message: "Comments fetched successfully",
       success: true,
       comments: shaped,
+      nextCursor: hasMore ? topLevel[topLevel.length - 1]._id : null,
     });
   } catch (error) {
     console.log(error);

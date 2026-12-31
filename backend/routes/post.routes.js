@@ -1,5 +1,5 @@
 import express from "express";
-import { addComment, addNewPost, bookmarkPost, deleteComment, deletePost, dislikePost, editPostCaption, getAllPost, getExplorePosts, getPostById, getPostComments, getPostsByHashtag, getSimilarPosts, getUserPost, likePost, searchPosts, toggleCommentLike, votePoll } from '../controllers/post.controller.js';
+import { addComment, addNewPost, bookmarkPost, deleteComment, deletePost, dislikePost, editPostCaption, getAllPost, getExplorePosts, getPostById, getPostComments, getPostsByHashtag, getSimilarPosts, likePost, searchPosts, toggleCommentLike, votePoll } from '../controllers/post.controller.js';
 import { isAuthenticated, optionalAuth } from "../middlewares/isAuthenticated.js";
 import Upload, { uploadLimiter } from '../middlewares/multer.js';
 import { demoUploadLimiter } from '../middlewares/demoGuard.js';
@@ -12,7 +12,6 @@ router.post('/addpost', isAuthenticated, demoUploadLimiter, uploadLimiter, Uploa
 router.get('/all', optionalAuth, getAllPost);
 router.get('/explore', optionalAuth, getExplorePosts);
 router.get('/search', optionalAuth, searchPosts);
-router.get('/userpost/all', isAuthenticated, getUserPost);
 router.get('/tags/:tag', optionalAuth, getPostsByHashtag);
 router.post('/:id/like', isAuthenticated, likePost);
 router.post('/:id/dislike', isAuthenticated, dislikePost);
