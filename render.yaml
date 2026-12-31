@@ -1,0 +1,53 @@
+# Render Blueprint for the live service, written down as it is set up in the
+# Render dashboard: one free Node web service in Oregon that serves the API,
+# Socket.io and the built React frontend, and deploys each commit on main.
+# Node's version comes from .node-version.
+#
+# Values are never kept here. With sync: false they are entered in the
+# dashboard, and Render leaves the values the service already has alone.
+# The optional ones may simply be unset. What each one does is described in
+# .env.example.
+services:
+  - type: web
+    name: sastagram.io.app
+    runtime: node
+    region: oregon
+    plan: free
+    branch: main
+    autoDeployTrigger: commit
+    buildCommand: npm run build
+    startCommand: npm run start
+    envVars:
+      # Required
+      - key: NODE_ENV
+        sync: false
+      - key: URL
+        sync: false
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      # Uploads
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      # Optional features: each one is off while its variable is not set
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
+      - key: KEEP_ALIVE_URLS
+        sync: false
+      - key: ERROR_WEBHOOK_URL
+        sync: false
