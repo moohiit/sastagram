@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import axios from 'axios'
 import { toast } from 'sonner'
 import { useSelector } from 'react-redux'
 import useRequireLogin from '@/hooks/useRequireLogin'
 import useSocket from '@/hooks/useSocket'
+import { postShape } from '@/lib/propShapes'
 
 // Single-choice poll under the caption. Before voting: option buttons.
 // After voting (or for guests): result bars with live counts via "pollUpdate".
@@ -127,6 +128,10 @@ function PostPoll({ post }) {
       </div>
     </div>
   )
+}
+
+PostPoll.propTypes = {
+  post: postShape.isRequired,
 }
 
 export default PostPoll

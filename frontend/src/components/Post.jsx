@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { toast } from 'sonner'
 import { useDispatch, useSelector } from 'react-redux'
@@ -16,6 +16,7 @@ import PostPoll from './feed/PostPoll'
 import EditCaptionDialog from './feed/EditCaptionDialog'
 import SharePostDialog from './feed/SharePostDialog'
 import './feed/feed.css'
+import { postShape } from '@/lib/propShapes'
 
 const DOUBLE_TAP_MS = 300
 
@@ -335,6 +336,10 @@ function Post({ post }) {
       />
     </article>
   )
+}
+
+Post.propTypes = {
+  post: postShape.isRequired,
 }
 
 export default Post

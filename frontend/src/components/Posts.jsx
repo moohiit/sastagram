@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Post from './Post'
 import PostSkeleton from './feed/PostSkeleton'
 import { useDispatch, useSelector } from 'react-redux'

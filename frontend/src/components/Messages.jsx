@@ -11,6 +11,8 @@ import { cdn } from '@/lib/cdn';
 import { timeAgo } from '@/lib/utils';
 import useGetAllMessage from '@/hooks/useGetAllMessage';
 import CommentDialog from './CommentDialog';
+import PropTypes from 'prop-types';
+import { postShape, userShape } from '@/lib/propShapes';
 
 // Shown in place of a post shared from a private account you don't follow:
 // the server sends only who posted it (backend/utils/visibility.js).
@@ -20,6 +22,10 @@ const HiddenPostCard = ({ post }) => (
     has a private account. Follow them to see this post.
   </div>
 );
+
+HiddenPostCard.propTypes = {
+  post: postShape.isRequired,
+};
 
 // Compact shared-post card rendered inside a message bubble.
 const SharedPostCard = ({ post, onOpen }) => post?.hidden ? <HiddenPostCard post={post} /> : (
@@ -52,6 +58,11 @@ const SharedPostCard = ({ post, onOpen }) => post?.hidden ? <HiddenPostCard post
     )}
   </div>
 );
+
+SharedPostCard.propTypes = {
+  post: postShape.isRequired,
+  onOpen: PropTypes.func.isRequired,
+};
 
 const LOAD_OLDER_THRESHOLD_PX = 60;
 
@@ -356,6 +367,10 @@ const Messages = ({ selectedUser }) => {
       )}
     </div>
   );
+};
+
+Messages.propTypes = {
+  selectedUser: userShape.isRequired,
 };
 
 export default Messages;

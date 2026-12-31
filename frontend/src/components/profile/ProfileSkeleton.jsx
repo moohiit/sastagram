@@ -1,5 +1,3 @@
-import React from 'react';
-
 // Loading skeleton matching the profile page layout.
 const ProfileSkeleton = () => (
   <div className='mx-auto w-full max-w-[935px] px-4'>

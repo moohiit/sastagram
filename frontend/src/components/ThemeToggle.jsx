@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { getTheme, toggleTheme } from '@/lib/theme';
+import PropTypes from 'prop-types';
 
 // Light/dark switcher. variant="row" renders a sidebar-style row with a
 // label; variant="icon" renders a bare icon button (TopBar).
@@ -33,5 +34,12 @@ function ThemeToggle({ variant = 'icon', className = '', label = null }) {
     </button>
   );
 }
+
+ThemeToggle.propTypes = {
+  variant: PropTypes.oneOf(['icon', 'row']),
+  className: PropTypes.string,
+  // (text, active) => node, so the row matches the other sidebar labels
+  label: PropTypes.func,
+};
 
 export default ThemeToggle;

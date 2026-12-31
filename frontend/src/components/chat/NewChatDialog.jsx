@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
 import { Input } from '../ui/input';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { isDemoUser } from '@/lib/demo';
+import PropTypes from 'prop-types';
 
 /**
  * "New chat" picker. Only mutual follows can be messaged, so the candidate
@@ -86,6 +87,12 @@ const NewChatDialog = ({ open, onOpenChange, onSelect }) => {
       </DialogContent>
     </Dialog>
   );
+};
+
+NewChatDialog.propTypes = {
+  open: PropTypes.bool.isRequired,
+  onOpenChange: PropTypes.func.isRequired,
+  onSelect: PropTypes.func.isRequired,
 };
 
 export default NewChatDialog;

@@ -1,9 +1,11 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar, AvatarImage, AvatarFallback } from '../ui/avatar'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '../ui/dialog'
 import { Loader2, MoreHorizontal } from 'lucide-react'
 import { timeAgo } from '@/lib/utils'
+import PropTypes from 'prop-types'
+import { postShape } from '@/lib/propShapes'
 
 // Post card header: avatar + username + relative time + "..." options menu.
 function PostHeader({
@@ -111,6 +113,17 @@ function PostHeader({
       </Dialog>
     </div>
   )
+}
+
+PostHeader.propTypes = {
+  post: postShape.isRequired,
+  isOwn: PropTypes.bool,
+  isFollowing: PropTypes.bool,
+  deleting: PropTypes.bool,
+  onDelete: PropTypes.func.isRequired,
+  onEditCaption: PropTypes.func.isRequired,
+  onCopyLink: PropTypes.func.isRequired,
+  onToggleFollow: PropTypes.func.isRequired,
 }
 
 export default PostHeader

@@ -51,7 +51,7 @@ const ForgotPassword = () => {
           ) : (
             <>
               <p className='mb-6 text-center text-sm text-zinc-500 dark:text-zinc-400'>
-                Enter the email address of your account and we'll send you a link to choose a new password.
+                Enter the email address of your account and we&apos;ll send you a link to choose a new password.
               </p>
               <form onSubmit={submit} noValidate className='flex flex-col gap-4'>
                 <div>

@@ -1,7 +1,8 @@
-import React from 'react';
 import { Link } from 'react-router-dom';
 import { Camera, Heart, MessageCircle, Play } from 'lucide-react';
 import { cdn } from '@/lib/cdn';
+import PropTypes from 'prop-types';
+import { postShape } from '@/lib/propShapes';
 
 // 3-column square grid of posts with an Instagram-style hover overlay
 // showing like/comment counts. Tiles link to the post detail page.
@@ -46,6 +47,11 @@ const PostsGrid = ({ posts, emptyText = 'No posts yet' }) => {
       ))}
     </div>
   );
+};
+
+PostsGrid.propTypes = {
+  posts: PropTypes.arrayOf(postShape).isRequired,
+  emptyText: PropTypes.string,
 };
 
 export default PostsGrid;

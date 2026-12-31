@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import axios from 'axios'
 import { toast } from 'sonner'
 import { useDispatch } from 'react-redux'
@@ -7,6 +7,8 @@ import { Textarea } from '../ui/textarea'
 import { Button } from '../ui/button'
 import { Loader2 } from 'lucide-react'
 import { updatePostById } from '@/redux/postSlice'
+import PropTypes from 'prop-types'
+import { postShape } from '@/lib/propShapes'
 
 const MAX_CAPTION = 2200
 
@@ -79,6 +81,12 @@ function EditCaptionDialog({ open, setOpen, post }) {
       </DialogContent>
     </Dialog>
   )
+}
+
+EditCaptionDialog.propTypes = {
+  open: PropTypes.bool.isRequired,
+  setOpen: PropTypes.func.isRequired,
+  post: postShape.isRequired,
 }
 
 export default EditCaptionDialog

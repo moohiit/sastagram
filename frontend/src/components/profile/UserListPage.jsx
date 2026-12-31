@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { toast } from 'sonner';
 import { ArrowLeft } from 'lucide-react';
 import UserRow from './UserRow';
+import PropTypes from 'prop-types';
 
 const RowSkeleton = () => (
   <div className='flex items-center gap-3 px-3 py-2'>
@@ -73,7 +74,7 @@ const UserListPage = ({ type, title }) => {
             </>
           ) : error ? (
             <p className='px-3 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400'>
-              Couldn't load {title.toLowerCase()}. Please try again.
+              Couldn&apos;t load {title.toLowerCase()}. Please try again.
             </p>
           ) : users.length === 0 ? (
             <p className='px-3 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400'>
@@ -86,6 +87,11 @@ const UserListPage = ({ type, title }) => {
       </div>
     </div>
   );
+};
+
+UserListPage.propTypes = {
+  type: PropTypes.oneOf(['followers', 'following']).isRequired,
+  title: PropTypes.string.isRequired,
 };
 
 export default UserListPage;

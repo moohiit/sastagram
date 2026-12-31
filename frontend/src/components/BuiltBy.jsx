@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types'
 // Credit line linking to the author's portfolio. Shown on the public Login and
 // Signup pages (what most visitors and search engines see) and in the sidebar.
 // `className` sets alignment, size and spacing (default: centred, extra small).
@@ -14,5 +15,9 @@ const BuiltBy = ({ className = 'text-center text-xs' }) => (
     </a>
   </p>
 );
+
+BuiltBy.propTypes = {
+  className: PropTypes.string,
+};
 
 export default BuiltBy;

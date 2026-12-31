@@ -1,4 +1,5 @@
 import { Component, Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import PropTypes from 'prop-types';
 
 /**
  * Loads the 3D scene only where the browser can draw it, as its own download
@@ -65,6 +66,10 @@ class Boundary extends Component {
   }
 }
 
+Boundary.propTypes = {
+  children: PropTypes.node,
+};
+
 export default function Hero3D({ className = '' }) {
   const box = useRef(null);
   const [inView, setInView] = useState(true);
@@ -96,3 +101,7 @@ export default function Hero3D({ className = '' }) {
     </div>
   );
 }
+
+Hero3D.propTypes = {
+  className: PropTypes.string,
+};

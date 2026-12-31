@@ -9,6 +9,8 @@ import useSocket from '@/hooks/useSocket';
 import NewChatDialog from './NewChatDialog';
 import NewGroupDialog from './NewGroupDialog';
 import { DEMO_HINT, isDemoUser } from '@/lib/demo';
+import PropTypes from 'prop-types';
+import { userShape } from '@/lib/propShapes';
 
 const ConversationRow = React.memo(function ConversationRow({ convo, isOnline, isActive, meId, onClick }) {
   const { user, lastMessage, lastMessageAt, lastSenderId, unread } = convo;
@@ -50,6 +52,21 @@ const ConversationRow = React.memo(function ConversationRow({ convo, isOnline, i
     </div>
   );
 });
+
+ConversationRow.propTypes = {
+  convo: PropTypes.shape({
+    _id: PropTypes.string,
+    user: userShape,
+    lastMessage: PropTypes.string,
+    lastMessageAt: PropTypes.string,
+    lastSenderId: PropTypes.string,
+    unread: PropTypes.number,
+  }).isRequired,
+  isOnline: PropTypes.bool,
+  isActive: PropTypes.bool,
+  meId: PropTypes.string,
+  onClick: PropTypes.func.isRequired,
+};
 
 /**
  * Left pane: searchable conversation list + "new chat" entry point.
@@ -234,6 +251,13 @@ const ConversationList = ({ onSelect, selectedUserId, onSelectGroup, activeGroup
       />
     </div>
   );
+};
+
+ConversationList.propTypes = {
+  onSelect: PropTypes.func.isRequired,
+  selectedUserId: PropTypes.string,
+  onSelectGroup: PropTypes.func,
+  activeGroupId: PropTypes.string,
 };
 
 export default ConversationList;

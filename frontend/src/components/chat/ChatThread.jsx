@@ -4,6 +4,7 @@ import { ChevronLeft } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import Messages from '../Messages';
 import MessageComposer from './MessageComposer';
+import PropTypes from 'prop-types';
 
 /**
  * Right pane: thread header (live status), message history, composer.
@@ -63,6 +64,16 @@ const ChatThread = ({ selectedUser, onBack }) => {
       <MessageComposer selectedUser={selectedUser} />
     </div>
   );
+};
+
+ChatThread.propTypes = {
+  selectedUser: PropTypes.shape({
+    _id: PropTypes.string,
+    username: PropTypes.string,
+    profilePicture: PropTypes.string,
+    lastActiveAt: PropTypes.string,
+  }),
+  onBack: PropTypes.func,
 };
 
 export default ChatThread;

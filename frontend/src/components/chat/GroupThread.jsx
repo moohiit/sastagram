@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
 import { useSelector } from 'react-redux';
@@ -9,6 +9,7 @@ import { Input } from '../ui/input';
 import useSocket from '@/hooks/useSocket';
 import { DEMO_HINT, isDemoUser } from '@/lib/demo';
 import AddMemberDialog from './AddMemberDialog';
+import PropTypes from 'prop-types';
 
 // Self-contained group chat thread: history + composer + live updates.
 // State is local (not redux) — the DM slice stays untouched.
@@ -354,6 +355,12 @@ const GroupThread = ({ groupId, onBack, onLeft }) => {
       </div>
     </>
   );
+};
+
+GroupThread.propTypes = {
+  groupId: PropTypes.string.isRequired,
+  onBack: PropTypes.func,
+  onLeft: PropTypes.func,
 };
 
 export default GroupThread;

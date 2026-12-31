@@ -1,6 +1,7 @@
 import { useSelector } from 'react-redux';
 import { Navigate, useLocation } from 'react-router-dom';
 import { getLogoutRedirect } from '@/hooks/useLogout';
+import PropTypes from 'prop-types';
 
 // Route wrapper for pages that only make sense with a logged-in user
 // (messages, notifications, edit profile). Guests are sent to /login and
@@ -16,6 +17,10 @@ const RequireAuth = ({ children }) => {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
   return <>{children}</>;
+};
+
+RequireAuth.propTypes = {
+  children: PropTypes.node,
 };
 
 export default RequireAuth;

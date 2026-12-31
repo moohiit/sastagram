@@ -1,5 +1,6 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
+import PropTypes from 'prop-types'
 
 // Renders caption/comment text with #hashtags linking to the tag feed and
 // @mentions linking to the username resolver route.
@@ -36,6 +37,10 @@ function RichText({ text }) {
       })}
     </>
   )
+}
+
+RichText.propTypes = {
+  text: PropTypes.string,
 }
 
 export default RichText

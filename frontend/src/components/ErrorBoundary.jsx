@@ -1,5 +1,6 @@
 import React from 'react';
 import { reportClientError } from '@/lib/reportError';
+import PropTypes from 'prop-types';
 
 // Top-level crash guard: a render error anywhere shows a recoverable screen
 // instead of a white page. Errors are logged to the console and, when
@@ -37,5 +38,9 @@ class ErrorBoundary extends React.Component {
     return this.props.children;
   }
 }
+
+ErrorBoundary.propTypes = {
+  children: PropTypes.node,
+};
 
 export default ErrorBoundary;

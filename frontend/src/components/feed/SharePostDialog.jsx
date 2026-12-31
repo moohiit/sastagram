@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import axios from 'axios'
 import { toast } from 'sonner'
 import { useDispatch, useSelector } from 'react-redux'
@@ -9,6 +9,8 @@ import { Button } from '../ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar'
 import { upsertConversation } from '@/redux/chatSlice'
 import useRequireLogin from '@/hooks/useRequireLogin'
+import PropTypes from 'prop-types'
+import { postShape } from '@/lib/propShapes'
 
 const MAX_RECIPIENTS = 5
 
@@ -254,6 +256,13 @@ function SharePostDialog({ open, onOpenChange, post, onCopyLink }) {
       </DialogContent>
     </Dialog>
   )
+}
+
+SharePostDialog.propTypes = {
+  open: PropTypes.bool.isRequired,
+  onOpenChange: PropTypes.func.isRequired,
+  post: postShape.isRequired,
+  onCopyLink: PropTypes.func,
 }
 
 export default SharePostDialog

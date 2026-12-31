@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import axios from 'axios'
 import { useParams, Link } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { cdn } from '@/lib/cdn'
 import Post from './Post'
+import PropTypes from 'prop-types'
 
 // "More like this" grid under the post — semantic vector search when AI is
 // enabled, hashtag/author fallback otherwise.
@@ -42,6 +43,10 @@ function SimilarPosts({ postId }) {
       </div>
     </div>
   )
+}
+
+SimilarPosts.propTypes = {
+  postId: PropTypes.string.isRequired,
 }
 
 // Deep-link target for shared post URLs (/post/:id) — also opened from push

@@ -1,9 +1,10 @@
-import React from 'react';
 import { Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { cdn } from '@/lib/cdn';
 import FollowButton from './FollowButton';
+import PropTypes from 'prop-types';
+import { userShape } from '@/lib/propShapes';
 
 // Avatar + username + bio row used by Followers/Following, Search results and
 // SuggestedUsers. `action` overrides the default right-hand slot; `onNavigate`
@@ -40,6 +41,14 @@ const UserRow = ({ user: rowUser, action, onNavigate, avatarClass = 'h-11 w-11' 
       )}
     </div>
   );
+};
+
+UserRow.propTypes = {
+  user: userShape.isRequired,
+  // Replaces the follow button on the right when given (null shows nothing)
+  action: PropTypes.node,
+  onNavigate: PropTypes.func,
+  avatarClass: PropTypes.string,
 };
 
 export default UserRow;

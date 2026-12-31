@@ -1,5 +1,5 @@
-import * as React from "react"
 import { cva } from "class-variance-authority";
+import PropTypes from "prop-types"
 
 import { cn } from "@/lib/utils"
 
@@ -31,4 +31,9 @@ function Badge({
   return (<div className={cn(badgeVariants({ variant }), className)} {...props} />);
 }
 
-export { Badge, badgeVariants }
+Badge.propTypes = {
+  className: PropTypes.string,
+  variant: PropTypes.oneOf(["default", "secondary", "destructive", "outline"]),
+}
+
+export { Badge }

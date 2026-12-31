@@ -186,7 +186,7 @@ function App() {
 
   // Load persisted notifications once the user is logged in
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     const fetchNotifications = async () => {
       try {
         const response = await axios.get('/api/v1/notification?limit=20', { withCredentials: true });
@@ -201,7 +201,7 @@ function App() {
       }
     };
     fetchNotifications();
-  }, [user?._id, dispatch]);
+  }, [userId, dispatch]);
 
   return (
     <ErrorBoundary>

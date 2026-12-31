@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -23,7 +23,7 @@ const Login = () => {
 
   useEffect(() => {
     if (user) navigate(from);
-  }, [user, navigate]);
+  }, [user, navigate, from]);
 
   const [input, setInput] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState({});
@@ -166,7 +166,7 @@ const Login = () => {
           </p>
         </div>
         <div className='rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-black p-4 text-center text-sm text-zinc-900 dark:text-gray-100'>
-          Don't have an account?{' '}
+          Don&apos;t have an account?{' '}
           <Link to='/signup' className='font-semibold text-blue-400 hover:text-blue-300'>
             Sign up
           </Link>

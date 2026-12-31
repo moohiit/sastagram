@@ -1,5 +1,6 @@
 /* eslint-disable react/no-unknown-property -- three.js props (React Three Fiber) */
 import { useEffect, useMemo, useRef } from 'react';
+import PropTypes from 'prop-types';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -108,6 +109,11 @@ function PhotoCard({ kind, accent }) {
     </group>
   );
 }
+
+PhotoCard.propTypes = {
+  kind: PropTypes.oneOf(['ocean', 'sunset', 'forest']).isRequired,
+  accent: PropTypes.string.isRequired,
+};
 
 /** A heart, extruded from a curve. */
 function useHeartGeometry() {
@@ -251,6 +257,10 @@ function Scene({ animate }) {
   );
 }
 
+Scene.propTypes = {
+  animate: PropTypes.bool,
+};
+
 /** Move the camera back on square or tall boxes so everything stays in frame. */
 function Rig() {
   const camera = useThree((s) => s.camera);
@@ -276,3 +286,7 @@ export default function FeedScene({ animate }) {
     </Canvas>
   );
 }
+
+FeedScene.propTypes = {
+  animate: PropTypes.bool,
+};

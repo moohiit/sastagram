@@ -22,6 +22,7 @@ if (navigator.serviceWorker && (import.meta.env.PROD || location.hostname === 'l
 initTheme()
 
 // Toasts follow the app theme (updates live when the toggle fires)
+// eslint-disable-next-line react-refresh/only-export-components -- the entry file exports nothing and is never hot-swapped
 function ThemedToaster() {
   const [theme, setTheme] = useState(getTheme())
   useEffect(() => {

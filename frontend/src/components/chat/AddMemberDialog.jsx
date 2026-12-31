@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
 import { useSelector } from 'react-redux';
@@ -7,6 +7,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dia
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
+import PropTypes from 'prop-types';
+import { userShape } from '@/lib/propShapes';
 
 // Group admin: add people you follow who are not in the group yet.
 const AddMemberDialog = ({ open, onOpenChange, group, onAdded }) => {
@@ -79,6 +81,17 @@ const AddMemberDialog = ({ open, onOpenChange, group, onAdded }) => {
       </DialogContent>
     </Dialog>
   );
+};
+
+AddMemberDialog.propTypes = {
+  open: PropTypes.bool.isRequired,
+  onOpenChange: PropTypes.func.isRequired,
+  group: PropTypes.shape({
+    _id: PropTypes.string,
+    name: PropTypes.string,
+    participants: PropTypes.arrayOf(userShape),
+  }),
+  onAdded: PropTypes.func,
 };
 
 export default AddMemberDialog;

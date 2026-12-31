@@ -1,6 +1,6 @@
-import React from 'react'
 import { Bookmark, Heart, MessageCircle, Send } from 'lucide-react'
 import './feed.css'
+import PropTypes from 'prop-types'
 
 // Action row under the post image: like / comment / share, bookmark right-aligned.
 function PostActions({ liked, popping, bookmarked, onLike, onComment, onShare, onBookmark }) {
@@ -40,6 +40,16 @@ function PostActions({ liked, popping, bookmarked, onLike, onComment, onShare, o
       </button>
     </div>
   )
+}
+
+PostActions.propTypes = {
+  liked: PropTypes.bool,
+  popping: PropTypes.bool,
+  bookmarked: PropTypes.bool,
+  onLike: PropTypes.func.isRequired,
+  onComment: PropTypes.func.isRequired,
+  onShare: PropTypes.func.isRequired,
+  onBookmark: PropTypes.func.isRequired,
 }
 
 export default PostActions

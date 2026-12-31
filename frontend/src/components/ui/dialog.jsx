@@ -1,6 +1,6 @@
 import * as React from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
-import { X } from "lucide-react"
+import PropTypes from "prop-types"
 
 import { cn } from "@/lib/utils"
 
@@ -79,6 +79,13 @@ const DialogDescription = React.forwardRef(({ className, ...props }, ref) => (
     {...props} />
 ))
 DialogDescription.displayName = DialogPrimitive.Description.displayName
+
+DialogOverlay.propTypes = { className: PropTypes.string }
+DialogContent.propTypes = { className: PropTypes.string, children: PropTypes.node }
+DialogHeader.propTypes = { className: PropTypes.string }
+DialogFooter.propTypes = { className: PropTypes.string }
+DialogTitle.propTypes = { className: PropTypes.string }
+DialogDescription.propTypes = { className: PropTypes.string }
 
 export {
   Dialog,

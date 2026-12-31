@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Compass, Heart, Home, LogIn, LogOut, MessageCircle, PlusSquare, Search } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import axios from 'axios';
@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { markAllRead } from '@/redux/rtnSlice';
 import NotificationItem from './NotificationItem';
 import ThemeToggle from './ThemeToggle';
+import PropTypes from 'prop-types';
 
 const itemClass =
   'flex items-center gap-4 w-full rounded-lg p-3 my-0.5 cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors text-zinc-900 dark:text-gray-100';
@@ -171,5 +172,9 @@ function LeftSidebar({ openCreate }) {
     </aside>
   );
 }
+
+LeftSidebar.propTypes = {
+  openCreate: PropTypes.func,
+};
 
 export default LeftSidebar;

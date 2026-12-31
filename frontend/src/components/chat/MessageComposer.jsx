@@ -8,6 +8,7 @@ import { Loader2, Sparkles } from 'lucide-react';
 import { Input } from '../ui/input';
 import { addMessage, clearSeen, upsertConversation } from '@/redux/chatSlice';
 import { demoCannotMessage } from '@/lib/demo';
+import { userShape } from '@/lib/propShapes';
 
 const TYPING_THROTTLE_MS = 1000;
 const STOP_TYPING_IDLE_MS = 1500;
@@ -195,6 +196,10 @@ const MessageComposer = ({ selectedUser }) => {
       </div>
     </div>
   );
+};
+
+MessageComposer.propTypes = {
+  selectedUser: userShape.isRequired,
 };
 
 export default MessageComposer;

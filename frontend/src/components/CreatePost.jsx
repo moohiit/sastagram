@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import axios from 'axios'
 import { toast } from 'sonner'
 import { useDispatch, useSelector } from 'react-redux'
@@ -12,6 +12,7 @@ import { BarChart2, ImagePlus, Loader2, Plus, Sparkles, X } from 'lucide-react'
 import useAiEnabled from '@/hooks/useAiEnabled'
 import { readFileAsDataURL } from '@/lib/utils'
 import { addPost } from '@/redux/postSlice'
+import PropTypes from 'prop-types'
 
 const MAX_CAPTION = 2200
 const MAX_FILE_MB = 10
@@ -367,6 +368,11 @@ function CreatePost({ open, setOpen }) {
       </DialogContent>
     </Dialog>
   )
+}
+
+CreatePost.propTypes = {
+  open: PropTypes.bool.isRequired,
+  setOpen: PropTypes.func.isRequired,
 }
 
 export default CreatePost

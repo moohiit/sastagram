@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import RichText from './RichText'
+import { postShape } from '@/lib/propShapes'
 
 // Caption with bold username, 2-line clamp and a "more" expander when clamped.
 function PostCaption({ post }) {
@@ -46,6 +47,10 @@ function PostCaption({ post }) {
       )}
     </div>
   )
+}
+
+PostCaption.propTypes = {
+  post: postShape.isRequired,
 }
 
 export default PostCaption

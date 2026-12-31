@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
@@ -12,8 +12,10 @@ function MessagesPill() {
   const navigate = useNavigate();
   const [unreadTotal, setUnreadTotal] = useState(0);
 
+  const userId = user?._id;
+
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     let cancelled = false;
     const fetchUnread = async () => {
       try {
@@ -31,7 +33,7 @@ function MessagesPill() {
     };
     fetchUnread();
     return () => { cancelled = true; };
-  }, [user?._id]);
+  }, [userId]);
 
   if (!user) return null;
 

@@ -1,7 +1,8 @@
-import React from 'react';
 import { Link } from 'react-router-dom';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { timeAgo } from '@/lib/utils';
+import PropTypes from 'prop-types';
+import { userShape } from '@/lib/propShapes';
 
 // Renders a single persisted notification
 // ({_id, sender: {_id, username, profilePicture}, type, post, text, read, createdAt})
@@ -40,5 +41,15 @@ function NotificationItem({ notification }) {
     </div>
   );
 }
+
+NotificationItem.propTypes = {
+  notification: PropTypes.shape({
+    _id: PropTypes.string,
+    sender: userShape,
+    type: PropTypes.string,
+    text: PropTypes.string,
+    createdAt: PropTypes.string,
+  }).isRequired,
+};
 
 export default NotificationItem;

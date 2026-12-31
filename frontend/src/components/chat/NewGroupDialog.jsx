@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
 import { useSelector } from 'react-redux';
@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dia
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
+import PropTypes from 'prop-types';
 
 // Create a group chat: name + at least 2 people from your followings.
 const NewGroupDialog = ({ open, onOpenChange, onCreated }) => {
@@ -112,6 +113,12 @@ const NewGroupDialog = ({ open, onOpenChange, onCreated }) => {
       </DialogContent>
     </Dialog>
   );
+};
+
+NewGroupDialog.propTypes = {
+  open: PropTypes.bool.isRequired,
+  onOpenChange: PropTypes.func.isRequired,
+  onCreated: PropTypes.func,
 };
 
 export default NewGroupDialog;

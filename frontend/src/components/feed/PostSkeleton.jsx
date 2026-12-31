@@ -1,5 +1,3 @@
-import React from 'react'
-
 // Placeholder card matching the Post layout, shown while the first page loads.
 function PostSkeleton() {
   return (

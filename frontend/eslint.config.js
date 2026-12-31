@@ -5,9 +5,11 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
 
 export default [
+  // On its own, so it ignores the build output everywhere. Inside the block
+  // below it would only apply to that block, and the bundles got linted.
+  { ignores: ['dist'] },
   {
     files: ['**/*.{js,jsx}'],
-    ignores: ['dist'],
     languageOptions: {
       ecmaVersion: 2020,
       globals: globals.browser,
@@ -34,5 +36,19 @@ export default [
         { allowConstantExport: true },
       ],
     },
+  },
+  // Build tool config runs in Node, not in the browser
+  {
+    files: ['vite.config.js', 'postcss.config.js'],
+    languageOptions: { globals: globals.node },
+  },
+  {
+    files: ['tailwind.config.js'],
+    languageOptions: { sourceType: 'commonjs', globals: globals.node },
+  },
+  // The service worker runs in its own global scope
+  {
+    files: ['public/sw.js'],
+    languageOptions: { globals: globals.serviceworker },
   },
 ]

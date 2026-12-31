@@ -1,8 +1,8 @@
-import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { Compass, Heart, Home, PlusSquare, Search } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
+import PropTypes from 'prop-types';
 
 // Mobile-only (< 768px) fixed bottom navigation.
 // Notifications navigates to /notifications, which marks everything read.
@@ -80,5 +80,9 @@ function BottomNav({ openCreate }) {
     </nav>
   );
 }
+
+BottomNav.propTypes = {
+  openCreate: PropTypes.func,
+};
 
 export default BottomNav;

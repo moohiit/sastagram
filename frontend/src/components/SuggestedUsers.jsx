@@ -1,10 +1,10 @@
-import React from 'react';
 import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { cdn } from '@/lib/cdn';
 import UserRow from './profile/UserRow';
 import FollowButton from './profile/FollowButton';
+import PropTypes from 'prop-types';
 
 // variant="sidebar" renders the Instagram-dark right-sidebar layout:
 // "Suggested for you" header + "See all", 44px avatar rows with a textual
@@ -55,6 +55,10 @@ const SuggestedUsers = ({ variant = 'default' }) => {
       ))}
     </div>
   );
+};
+
+SuggestedUsers.propTypes = {
+  variant: PropTypes.oneOf(['default', 'sidebar']),
 };
 
 export default SuggestedUsers;

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
 import { Loader2, Search as SearchIcon, Sparkles, X } from 'lucide-react';
@@ -222,7 +222,7 @@ const Search = () => {
               </>
             ) : results ? (
               <p className='px-3 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400'>
-                No results found for "{query.trim()}"
+                No results found for &quot;{query.trim()}&quot;
               </p>
             ) : null}
           </div>
@@ -271,7 +271,7 @@ const Search = () => {
         <div>
           {!showResults ? (
             <p className='px-1 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400'>
-              Search posts by what's in them — try "sunset at the beach".
+              Search posts by what&apos;s in them — try &quot;sunset at the beach&quot;.
             </p>
           ) : postSearching && postResults === null ? (
             <GridSkeleton />
@@ -311,7 +311,7 @@ const Search = () => {
             </>
           ) : postResults ? (
             <p className='px-3 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400'>
-              No posts found for "{query.trim()}"
+              No posts found for &quot;{query.trim()}&quot;
             </p>
           ) : null}
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { toast } from 'sonner'
 import { useSelector } from 'react-redux'
@@ -6,6 +6,8 @@ import { Loader2, Send, Trash2, X } from 'lucide-react'
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar'
 import { cdn } from '@/lib/cdn'
 import { timeAgo } from '@/lib/utils'
+import PropTypes from 'prop-types'
+import { userShape } from '@/lib/propShapes'
 
 const STORY_DURATION_MS = 5000
 const TAP_MAX_MS = 250
@@ -275,6 +277,27 @@ function StoryViewer({ groups, initialGroupIndex, onClose, onSeen, onDelete }) {
       </div>
     </div>
   )
+}
+
+StoryViewer.propTypes = {
+  // One entry per author: { user, stories: [{ _id, image, createdAt }] }
+  groups: PropTypes.arrayOf(
+    PropTypes.shape({
+      user: userShape,
+      stories: PropTypes.arrayOf(
+        PropTypes.shape({
+          _id: PropTypes.string,
+          image: PropTypes.string,
+          createdAt: PropTypes.string,
+        })
+      ),
+    })
+  ).isRequired,
+  initialGroupIndex: PropTypes.number.isRequired,
+  onClose: PropTypes.func.isRequired,
+  // (groupIndex, storyId)
+  onSeen: PropTypes.func.isRequired,
+  onDelete: PropTypes.func.isRequired,
 }
 
 export default StoryViewer

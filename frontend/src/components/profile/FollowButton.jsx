@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { setAuthUser } from '@/redux/authSlice';
 import { Button } from '../ui/button';
 import useRequireLogin from '@/hooks/useRequireLogin';
+import PropTypes from 'prop-types';
 
 // Reusable follow/unfollow toggle. Keeps the existing
 // POST /api/v1/user/followorunfollow/:id contract and authSlice update.
@@ -80,6 +81,13 @@ const FollowButton = ({ userId, className = '', variant = 'button', initialReque
       {loading ? <Loader2 className='h-4 w-4 animate-spin' /> : labelText}
     </Button>
   );
+};
+
+FollowButton.propTypes = {
+  userId: PropTypes.string.isRequired,
+  className: PropTypes.string,
+  variant: PropTypes.oneOf(['button', 'link']),
+  initialRequested: PropTypes.bool,
 };
 
 export default FollowButton;
