@@ -16,6 +16,7 @@ import publicApiRoutes from './routes/publicApi.routes.js';
 import swaggerUi from 'swagger-ui-express';
 import openapiSpec from './docs/openapi.js';
 import errorHandler from './middlewares/errorHandler.js';
+import requestLogger, { requestLoggingEnabled } from './middlewares/requestLogger.js';
 import { reportError } from './utils/errorReporter.js';
 import { app } from './socket.io/socket.io.js'
 import path from 'path'
@@ -34,9 +35,45 @@ const __dirname = path.resolve();
 // out everyone).
 if (isProduction) app.set("trust proxy", 1);
 
+// Content-Security-Policy: the browser may only load what the app really
+// uses. Scripts come from this site only (the Vite bundle, the service worker
+// and the Swagger UI files). Styles also allow inline <style>, because Sonner,
+// the Radix dialogs and Swagger UI insert their own at run time. Pictures and
+// video come from Cloudinary, plus Lorem Picsum for the demo world when it
+// runs without Cloudinary; blob: and data: are upload previews. The socket is
+// WebSocket only, and some older Safari versions do not count a wss:// URL on
+// the same host as 'self', so the page's own host is named for it as well.
+const ownSocketOrigin = (req) => {
+  const host = req.get("host") || "";
+  if (!/^[a-z0-9.-]+(:\d{1,5})?$/i.test(host)) return "'self'";
+  return `${req.secure ? "wss" : "ws"}://${host}`;
+};
+export const cspDirectives = {
+  defaultSrc: ["'self'"],
+  baseUri: ["'self'"],
+  scriptSrc: ["'self'"],
+  scriptSrcAttr: ["'none'"],
+  styleSrc: ["'self'", "'unsafe-inline'"],
+  imgSrc: ["'self'", "data:", "blob:", "https://res.cloudinary.com", "https://picsum.photos", "https://fastly.picsum.photos"],
+  mediaSrc: ["'self'", "blob:", "https://res.cloudinary.com"],
+  fontSrc: ["'self'", "data:"],
+  connectSrc: ["'self'", ownSocketOrigin],
+  workerSrc: ["'self'"],
+  manifestSrc: ["'self'"],
+  objectSrc: ["'none'"],
+  frameSrc: ["'none'"],
+  frameAncestors: ["'self'"],
+  formAction: ["'self'"],
+  // Every source above is this site or https already. Left out so the
+  // production build can also be tried over plain http on localhost.
+  upgradeInsecureRequests: null,
+};
+
 //Middlewares
+// First, so the time it logs covers everything below (API requests only)
+if (requestLoggingEnabled()) app.use(requestLogger);
 app.use(helmet({
-  contentSecurityPolicy: false, // SPA with external images (Cloudinary, avatars)
+  contentSecurityPolicy: { useDefaults: false, directives: cspDirectives },
   crossOriginEmbedderPolicy: false,
 }));
 app.use(express.json({ limit: "1mb" }));
@@ -161,9 +198,9 @@ app.use('/api/v1/ai', aiRoutes);
 app.use('/api/v1/push', pushRoutes);
 
 // Public read-only API (unauthenticated, own rate limiter above) + docs.
-// Swagger UI works in production too: helmet runs with
-// contentSecurityPolicy:false, so its inline scripts/styles are not blocked,
-// and both routes are mounted before the SPA catch-all.
+// Swagger UI works under the Content-Security-Policy above: its scripts are
+// files served from here and only its styles are inline. Both routes are
+// mounted before the SPA catch-all.
 app.use('/api/public/v1', publicApiRoutes);
 app.use('/api/public/docs', swaggerUi.serve, swaggerUi.setup(openapiSpec));
 
