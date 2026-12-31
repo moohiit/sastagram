@@ -162,7 +162,7 @@ Copy `.env.example` to `.env` in the project root.
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | No | Turn on web push. Create a pair with `npx web-push generate-vapid-keys` |
 | `VAPID_SUBJECT` | No | Contact address sent to push services, as `mailto:...` |
 | `REDIS_URL` | No | Turns on the Socket.io Redis adapter |
-| `KEEP_ALIVE_URLS` | No | Comma-separated URLs this server requests every 10 minutes between 03:00 and 15:00 UTC, to keep free hosting awake |
+| `KEEP_ALIVE_URLS` | No | Comma-separated URLs this server requests every 10 minutes from 10:00 to 19:00 IST (04:30-13:30 UTC), to keep free hosting awake inside Render's 750 free hours a month (`backend/utils/keepAlive.js`) |
 | `ERROR_WEBHOOK_URL` | No | Server errors and relayed browser crashes are sent here as a JSON POST |
 | `REQUEST_LOG` | No | `off` stops the one-line log of each API request (on by default, always off in tests) |
 | `VITE_ERROR_REPORT_URL` | No | Read when the frontend is built: where the browser sends crash reports. Use `/api/v1/client-error` to relay them through the backend. Another site's address would also need adding to `connect-src` in the Content-Security-Policy |

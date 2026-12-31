@@ -7,6 +7,7 @@ import { server, initRedisAdapter } from './socket.io/socket.io.js';
 import { reportError } from './utils/errorReporter.js';
 import './app.js'; // wires all middleware/routes onto the shared express app
 import { startMediaCleanup } from "./utils/mediaCleanup.js";
+import { startKeepAlive } from "./utils/keepAlive.js";
 
 // Fail fast on missing critical config instead of crashing on first request
 for (const key of ["MONGO_URI", "JWT_SECRET"]) {
@@ -79,36 +80,9 @@ process.on('uncaughtException', (error) => {
   );
 });
 
-// Render free-tier keep-alive: once this instance is awake, ping the listed
-// public URLs (our own site and any sibling sites) every 10 minutes during
-// 03:00-14:59 UTC (~08:30-20:30 IST). Inbound traffic through Render's proxy
-// resets its 15-minute sleep timer, so the loop is self-sustaining all day —
-// something outside only has to wake us once each morning (a daily Vercel
-// Cron job in the ai-playground repo: app/api/cron/wake). Outside the
-// window nothing is pinged and the instance sleeps, keeping two services
-// within the shared 750 free instance-hours/month.
-//
-// Configure on Render:
-//   KEEP_ALIVE_URLS=https://sastagram.mohitpatel.org/healthz,https://shopease.mohitpatel.org/healthz
 // Pictures of expired stories (and other media scheduled for deletion) are
 // removed from Cloudinary every 15 minutes (utils/mediaCleanup.js).
 if (process.env.NODE_ENV !== "test") startMediaCleanup();
 
-const keepAliveUrls = (process.env.KEEP_ALIVE_URLS || "")
-  .split(",")
-  .map((u) => u.trim())
-  .filter(Boolean);
-if (keepAliveUrls.length > 0) {
-  const tick = () => {
-    const hourUtc = new Date().getUTCHours();
-    if (hourUtc < 3 || hourUtc >= 15) return;
-    for (const url of keepAliveUrls) {
-      fetch(url, { signal: AbortSignal.timeout(60_000) }).catch((error) =>
-        console.error(`keep-alive ping failed (${url}):`, error.message)
-      );
-    }
-  };
-  tick();
-  setInterval(tick, 10 * 60 * 1000).unref();
-  console.log(`Keep-alive pinging ${keepAliveUrls.length} URL(s) during the IST daytime window`);
-}
+// Render free-tier keep-alive, 10:00-19:00 IST (see utils/keepAlive.js).
+startKeepAlive();
