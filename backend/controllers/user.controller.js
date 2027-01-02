@@ -9,7 +9,7 @@ import { FollowRequest } from "../models/followRequest.model.js";
 import { Comment } from "../models/comment.model.js";
 import { Like } from "../models/like.model.js";
 import { Notification } from "../models/notification.model.js";
-import { hiddenAmong } from "../utils/visibility.js";
+import { blockedUserIds, hiddenAmong, isBlockedEitherWay, withPollsFor } from "../utils/visibility.js";
 import { destroyUploadedMedia } from "../demo/media.js";
 
 // Email and username comparisons ignore case (strength 2: "A" equals "a").
@@ -26,20 +26,14 @@ import { PushSubscription } from "../models/pushSubscription.model.js";
 import { notify } from "../utils/notify.js";
 import { refuseDemo } from "../middlewares/demoGuard.js";
 import { syncDemoWorld } from "../demo/world.js";
-import { endOtherSessions, setAuthCookie } from "../utils/session.js";
+import { endOtherSessions, readSession, setAuthCookie } from "../utils/session.js";
+import { disconnectUserSockets } from "../socket.io/socket.io.js";
 import { emailEnabled, escapeHtml, sendEmail } from "../utils/email.js";
 import { removeAccount } from "../utils/removal.js";
 
-// Either direction of a block makes the pair invisible to each other
-export const isBlockedEitherWay = async (a, b) => {
-  const users = await User.find({
-    $or: [
-      { _id: a, blocked: b },
-      { _id: b, blocked: a },
-    ],
-  }).select("_id");
-  return users.length > 0;
-};
+// Either direction of a block makes the pair invisible to each other. Lives
+// in utils/visibility.js; re-exported for existing imports.
+export { isBlockedEitherWay };
 
 // Stage 2 (see MIGRATION.md): reads come from the Follow collection; the
 // embedded arrays are still dual-written as the rollback path.
@@ -191,7 +185,7 @@ const sendSession = async (
     bio: account.bio,
     followers,
     following,
-    posts: populatedPosts,
+    posts: withPollsFor(populatedPosts, account._id),
     bookmarks: account.bookmarks,
     ...(demo ? { isDemo: true } : {}),
   };
@@ -223,8 +217,20 @@ export const demoLogin = async (req, res) => {
 };
 
 //Logout Controller
+// Body (optional): { pushEndpoint } — this browser's push subscription, which
+// the server forgets so nothing more is pushed to a signed-out browser. The
+// live connections of this browser's session (every open tab) close as well.
 export const logout = async (req, res) => {
   try {
+    const token = req.cookies?.token;
+    const session = await readSession(token);
+    if (session) {
+      const { pushEndpoint } = req.body || {};
+      if (typeof pushEndpoint === "string" && pushEndpoint) {
+        await PushSubscription.deleteOne({ endpoint: pushEndpoint, user: session.userId });
+      }
+      await disconnectUserSockets(session.userId, { only: token });
+    }
     return res.cookie("token", "", { maxAge: 0 }).json({
       message: "Logged out successfully.",
       success: true,
@@ -293,6 +299,9 @@ export const getProfile = async (req, res) => {
             : false;
         }
       }
+      // Polls carry vote counts, never who voted
+      payload.posts = withPollsFor(payload.posts, req.id);
+      if (Array.isArray(payload.bookmarks)) payload.bookmarks = withPollsFor(payload.bookmarks, req.id);
     }
     return res.status(200).json({
       user: payload,
@@ -339,6 +348,7 @@ export const searchProfile = async (req, res) => {
           payload.restricted = true;
         }
       }
+      payload.posts = withPollsFor(payload.posts, req.id);
     }
     return res.status(200).json({
       user: payload,
@@ -425,14 +435,17 @@ export const editProfile = async (req, res) => {
 export const getSuggestedUsers = async (req, res) => {
   try {
     // Following list from the Follow collection (Stage 2)
-    const followingIds = await getFollowingIds(req.id);
+    const [followingIds, blocked] = await Promise.all([
+      getFollowingIds(req.id),
+      blockedUserIds(req.id),
+    ]);
 
-    // Exclude the logged-in user and the users they are following.
-    // Capped + minimal fields — this used to return every user in the DB
-    // with all their arrays.
+    // Exclude the logged-in user, the users they are following and anyone on
+    // either side of a block. Capped + minimal fields — this used to return
+    // every user in the DB with all their arrays.
     const limit = Math.min(parseInt(req.query.limit, 10) || 8, 20);
     const suggestedUsers = await User.find({
-      _id: { $nin: [...followingIds, req.id] },
+      _id: { $nin: [...followingIds, ...blocked, req.id] },
       // The shared demo account cannot be followed, so never suggest it
       isDemo: { $ne: true },
     })
@@ -672,7 +685,12 @@ export const searchUsers = async (req, res) => {
     if (!q) return res.status(200).json({ success: true, users: [] });
     // Escape regex metacharacters from user input
     const safe = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const users = await User.find({ username: { $regex: safe, $options: "i" } })
+    // People on either side of a block do not find each other
+    const blocked = await blockedUserIds(req.id);
+    const users = await User.find({
+      username: { $regex: safe, $options: "i" },
+      ...(blocked.length ? { _id: { $nin: blocked } } : {}),
+    })
       .select("username profilePicture bio")
       .limit(10);
     return res.status(200).json({ success: true, users });
@@ -709,11 +727,31 @@ export const changePassword = async (req, res) => {
     endOtherSessions(user);
     await user.save();
     setAuthCookie(res, user);
+    // This browser keeps its push subscription (the client sends its
+    // endpoint) and its live connection; the other devices lose both.
+    const { pushEndpoint } = req.body;
+    await signOutOtherDevices(user._id, {
+      keepToken: req.cookies?.token,
+      keepEndpoint: typeof pushEndpoint === "string" ? pushEndpoint : null,
+    });
     return res.status(200).json({ success: true, message: "Password updated. Other devices have been signed out." });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ success: false, message: "Internal server error" });
   }
+};
+
+// After a password change or reset, the signed-out devices must stop hearing
+// from the account at once: their push subscriptions are deleted and their
+// open sockets closed (a closed socket cannot reconnect with the old session).
+// `keepToken` spares the sockets of the browser that made the change, and
+// `keepEndpoint` its push subscription.
+const signOutOtherDevices = async (userId, { keepToken = null, keepEndpoint = null } = {}) => {
+  await PushSubscription.deleteMany({
+    user: userId,
+    ...(keepEndpoint ? { endpoint: { $ne: keepEndpoint } } : {}),
+  });
+  await disconnectUserSockets(userId, keepToken ? { except: keepToken } : {});
 };
 
 // PATCH /api/v1/user/privacy { isPrivate } — switching to public auto-accepts
@@ -980,6 +1018,9 @@ export const resetPassword = async (req, res) => {
     user.resetTokenExpires = undefined;
     endOtherSessions(user);
     await user.save();
+    // Every device stops getting pushes, and every open socket closes except
+    // this browser's own, if it was already signed in to this account.
+    await signOutOtherDevices(user._id, { keepToken: req.cookies?.token });
     return await sendSession(res, user, { message: "Password changed. You're signed in." });
   } catch (error) {
     console.error(error);

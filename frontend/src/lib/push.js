@@ -72,6 +72,42 @@ export const subscribeUser = async (publicKey) => {
   return subscription;
 };
 
+// This browser's push endpoint, or null (unsupported, not subscribed, or no
+// answer within a moment: logging out or changing a password never waits on
+// a stuck service worker).
+export const currentPushEndpoint = async (timeoutMs = 1500) => {
+  try {
+    const subscription = await Promise.race([
+      getCurrentSubscription(),
+      new Promise((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+    ]);
+    return subscription?.endpoint || null;
+  } catch {
+    return null;
+  }
+};
+
+// Stop this browser's subscription without a request to the server: used at
+// logout, which has already asked the server to forget the endpoint.
+export const unsubscribeLocally = async () => {
+  try {
+    const subscription = await getCurrentSubscription();
+    await subscription?.unsubscribe();
+  } catch {
+    // best-effort: the push service reports the endpoint gone, and the server prunes it
+  }
+};
+
+// Tell the server about a subscription this browser already has. A password
+// change or reset on another device deletes the server's copy, so without
+// this the toggle would say "on" while nothing arrives.
+export const syncSubscription = async (subscription) => {
+  if (!subscription) return;
+  await axios
+    .post("/api/v1/push/subscribe", subscription.toJSON(), { withCredentials: true })
+    .catch(() => {}); // best-effort
+};
+
 export const unsubscribeUser = async () => {
   const subscription = await getCurrentSubscription();
   if (!subscription) return;

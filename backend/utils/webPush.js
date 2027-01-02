@@ -11,6 +11,32 @@ let configured = false;
 export const isPushEnabled = () =>
   Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
 
+// The push services browsers hand out endpoints on: Chrome, Opera, Samsung
+// Internet and Brave use FCM; Firefox uses Mozilla's autopush; Edge uses
+// Windows (WNS, wns2-*.notify.windows.com); Safari uses Apple's. The server
+// sends an HTTPS POST to whatever endpoint is stored, so no other address is
+// accepted.
+const PUSH_HOSTS = new Set([
+  "fcm.googleapis.com",
+  "updates.push.services.mozilla.com",
+  "web.push.apple.com",
+]);
+const PUSH_HOST_SUFFIXES = [".notify.windows.com"];
+const MAX_ENDPOINT_LENGTH = 2048;
+
+export const isKnownPushEndpoint = (endpoint) => {
+  if (typeof endpoint !== "string" || endpoint.length > MAX_ENDPOINT_LENGTH) return false;
+  let url;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.port || url.username || url.password) return false;
+  const host = url.hostname.toLowerCase();
+  return PUSH_HOSTS.has(host) || PUSH_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+};
+
 const ensureConfigured = () => {
   if (configured) return;
   webpush.setVapidDetails(
@@ -29,7 +55,10 @@ export const sendPushTo = async (userId, payload) => {
     if (!isPushEnabled()) return;
     ensureConfigured();
 
-    const subscriptions = await PushSubscription.find({ user: userId });
+    // Rows stored before endpoints were checked are skipped, never posted to
+    const subscriptions = (await PushSubscription.find({ user: userId })).filter((sub) =>
+      isKnownPushEndpoint(sub.endpoint)
+    );
     if (subscriptions.length === 0) return;
 
     const body = JSON.stringify(payload);

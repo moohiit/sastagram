@@ -10,6 +10,7 @@ import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { resetApp } from '@/redux/store';
 import useLogout from '@/hooks/useLogout';
 import { DEMO_HINT, isDemoUser } from '@/lib/demo';
+import { currentPushEndpoint } from '@/lib/push';
 
 // /settings — private-account toggle, password change, blocked users, log out
 // and account deletion. The shared demo account cannot change its privacy or
@@ -70,9 +71,15 @@ function Settings() {
     }
     try {
       setChanging(true);
+      // This browser keeps its push alerts; the other devices lose theirs
+      const pushEndpoint = await currentPushEndpoint();
       const response = await axios.post(
         '/api/v1/user/password/change',
-        { currentPassword: passwords.current, newPassword: passwords.next },
+        {
+          currentPassword: passwords.current,
+          newPassword: passwords.next,
+          ...(pushEndpoint ? { pushEndpoint } : {}),
+        },
         { withCredentials: true }
       );
       toast.success(response.data.message);

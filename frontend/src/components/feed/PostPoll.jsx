@@ -6,6 +6,11 @@ import useRequireLogin from '@/hooks/useRequireLogin'
 import useSocket from '@/hooks/useSocket'
 import { postShape } from '@/lib/propShapes'
 
+// The server sends counts only: each option's { text, count }, and
+// userOption, the index this viewer voted for (null if none). Who voted for
+// what never leaves the server (backend/utils/visibility.js pollFor).
+const countsOf = (poll) => (poll?.options || []).map((o) => o.count ?? 0)
+
 // Single-choice poll under the caption. Before voting: option buttons.
 // After voting (or for guests): result bars with live counts via "pollUpdate".
 // Tapping a result bar re-votes (changeable choice); guests get the login gate.
@@ -15,28 +20,22 @@ function PostPoll({ post }) {
   const socket = useSocket()
   const poll = post?.poll
 
-  // Derive the user's existing choice from the votes arrays on the post doc
-  const initialChoice = () => {
-    if (!user || !poll) return null
-    const idx = poll.options.findIndex((o) => (o.votes || []).includes(user._id))
-    return idx === -1 ? null : idx
-  }
+  const initialChoice = () =>
+    user && Number.isInteger(poll?.userOption) ? poll.userOption : null
   const [myOption, setMyOption] = useState(initialChoice)
-  const [counts, setCounts] = useState(() =>
-    (poll?.options || []).map((o) => (o.votes || []).length)
-  )
+  const [counts, setCounts] = useState(() => countsOf(poll))
   const [voting, setVoting] = useState(false)
 
   // Resync when the post prop is replaced (refetched feed, caption edit) —
   // lazy initializers only run at mount, so stale counts stuck around.
   useEffect(() => {
-    setCounts((poll?.options || []).map((o) => (o.votes || []).length))
+    setCounts(countsOf(poll))
     setMyOption(initialChoice())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [post])
 
-  // Live updates: counts are public — update whenever this post's poll changes,
-  // but keep our own selection state untouched.
+  // Live updates (counts only, and only to people who can see the post) —
+  // update whenever this post's poll changes, but keep our own selection.
   useEffect(() => {
     if (!socket) return
     const onPollUpdate = ({ postId, counts: nextCounts } = {}) => {

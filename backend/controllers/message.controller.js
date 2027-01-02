@@ -390,6 +390,21 @@ export const getConversations = async (req, res) => {
 const GROUP_NAME_MAX = 60;
 const GROUP_MAX_MEMBERS = 50;
 
+// Does anyone in `ids` block anyone else in `ids`? One query, whatever the count.
+const blockAmong = async (ids) =>
+  Boolean(await User.exists({ _id: { $in: ids }, blocked: { $in: ids } }));
+
+// Does `userId` block, or is `userId` blocked by, anyone in `others`? One query.
+const blockBetween = async (userId, others) =>
+  Boolean(
+    await User.exists({
+      $or: [
+        { _id: userId, blocked: { $in: others } },
+        { _id: { $in: others }, blocked: userId },
+      ],
+    })
+  );
+
 const loadGroupForMember = async (groupId, userId) => {
   if (!mongoose.isValidObjectId(groupId)) return { error: [400, "Invalid group id"] };
   const group = await Conversation.findOne({ _id: groupId, isGroup: true });
@@ -426,6 +441,11 @@ export const createGroup = async (req, res) => {
     // The demo account and the sample accounts stay out of real group chats
     if (await User.exists({ _id: { $in: ids }, $or: [{ isDemo: true }, { isDemoPersona: true }] })) {
       return refuseDemo(res, SAMPLE_ACCOUNT_MESSAGE);
+    }
+    // Nobody is put in a group with someone they blocked, or who blocked
+    // them. The answer does not say who, so it reveals no one else's block.
+    if (await blockAmong([req.id, ...ids])) {
+      return res.status(403).json({ success: false, message: "These people can't all be in one group" });
     }
     const group = await Conversation.create({
       isGroup: true,
@@ -599,8 +619,9 @@ export const addGroupMember = async (req, res) => {
     if (group.participants.some((p) => p.toString() === String(userId))) {
       return res.status(400).json({ success: false, message: "Already in the group" });
     }
-    // Nobody can be put in a group with someone they blocked, or who blocked them
-    if (await isBlockedEitherWay(req.id, userId)) {
+    // Nobody can be put in a group with someone they blocked, or who blocked
+    // them: the admin or any member already in the group
+    if (await blockBetween(userId, group.participants)) {
       return res.status(403).json({ success: false, message: "You can't add this person" });
     }
     if (group.participants.length >= GROUP_MAX_MEMBERS) {

@@ -175,6 +175,14 @@ function App() {
       socketio.on('notification', (notification) => {
         dispatch(addNotification(notification))
       })
+      // The server closes the sockets of a session that ended (logout in
+      // another tab, password changed or reset elsewhere). Ask whether this
+      // session still works: a 401 signs this tab out (main.jsx interceptor).
+      socketio.on('disconnect', (reason) => {
+        if (reason === 'io server disconnect') {
+          axios.get('/api/v1/user/me', { withCredentials: true }).catch(() => {});
+        }
+      })
       return () => {
         closeSocket();
         dispatch(setOnlineUsers(null));

@@ -1,7 +1,7 @@
 import { Server } from "socket.io";
 import express from "express";
 import http from "http";
-import { readSession } from "../utils/session.js";
+import { readSession, sessionTag } from "../utils/session.js";
 import cookie from "cookie";
 import { User } from "../models/user.model.js";
 
@@ -48,6 +48,28 @@ export const emitToUser = (userId, event, payload) => {
 };
 export const isUserOnline = (userId) => Boolean(localSockets[userId]?.size);
 
+/**
+ * Close a user's open sockets, on every instance (fetchSockets goes through
+ * the Redis adapter). With `except`, sockets signed in with that session token
+ * stay open; with `only`, just those close. A socket closed by the server does
+ * not reconnect by itself, and a reconnect with an ended session is refused.
+ * Never throws.
+ */
+export const disconnectUserSockets = async (userId, { except, only } = {}) => {
+  try {
+    const keep = except ? sessionTag(except) : null;
+    const target = only ? sessionTag(only) : null;
+    const sockets = await io.in(userRoom(String(userId))).fetchSockets();
+    for (const socket of sockets) {
+      if (keep && socket.data.session === keep) continue;
+      if (target && socket.data.session !== target) continue;
+      socket.disconnect(true);
+    }
+  } catch (error) {
+    console.error("socket disconnect failed:", error.message);
+  }
+};
+
 // Authenticate every socket connection with the same JWT cookie the REST API
 // uses. The client-supplied query userId is never trusted.
 io.use(async (socket, next) => {
@@ -60,6 +82,9 @@ io.use(async (socket, next) => {
     const decoded = await readSession(token);
     if (!decoded) return next(new Error("Authentication failed"));
     socket.userId = decoded.userId;
+    // Which sign-in this socket belongs to, so a logout or a password change
+    // can close the right ones (see disconnectUserSockets)
+    socket.data.session = sessionTag(token);
     return next();
   } catch {
     return next(new Error("Authentication failed"));

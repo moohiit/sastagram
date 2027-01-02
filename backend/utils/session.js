@@ -7,6 +7,7 @@
 // The version is cached per user for a minute so most requests skip the
 // database; a change made on this instance clears its cache entry at once,
 // other instances see it within a minute.
+import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
 import { User } from "../models/user.model.js";
 
@@ -24,6 +25,11 @@ export function setAuthCookie(res, account, { demo = false } = {}) {
     maxAge: DAY_MS,
   });
 }
+
+// A short fingerprint of a session token: tells one sign-in's sockets from
+// another's without keeping the token itself around (socket.io/socket.io.js).
+export const sessionTag = (token) =>
+  crypto.createHash("sha256").update(String(token)).digest("base64url").slice(0, 22);
 
 // Call before saving a password change: every existing session ends.
 export function endOtherSessions(user) {

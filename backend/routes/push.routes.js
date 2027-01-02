@@ -1,7 +1,7 @@
 import express from "express";
 import { isAuthenticated } from "../middlewares/isAuthenticated.js";
 import { PushSubscription } from "../models/pushSubscription.model.js";
-import { isPushEnabled } from "../utils/webPush.js";
+import { isKnownPushEndpoint, isPushEnabled } from "../utils/webPush.js";
 import { blockDemo } from "../middlewares/demoGuard.js";
 
 const router = express.Router();
@@ -23,8 +23,14 @@ router.get("/public-key", (req, res) => {
 router.post("/subscribe", isAuthenticated, blockDemo, async (req, res) => {
   try {
     const { endpoint, keys } = req.body || {};
-    if (!endpoint || !keys?.p256dh || !keys?.auth) {
+    const key = (value) => typeof value === "string" && value.length > 0 && value.length <= 200;
+    if (!endpoint || !key(keys?.p256dh) || !key(keys?.auth)) {
       return res.status(400).json({ success: false, message: "Invalid subscription" });
+    }
+    // Only the browsers' own push services (utils/webPush.js): the server
+    // posts to this address, so it must not point anywhere else.
+    if (!isKnownPushEndpoint(endpoint)) {
+      return res.status(400).json({ success: false, message: "Unsupported push service" });
     }
     // An endpoint already registered to another account may only be re-claimed
     // by a caller presenting the same browser keys (i.e. the same browser
@@ -55,7 +61,7 @@ router.post("/subscribe", isAuthenticated, blockDemo, async (req, res) => {
 router.delete("/unsubscribe", isAuthenticated, async (req, res) => {
   try {
     const { endpoint } = req.body || {};
-    if (!endpoint) {
+    if (typeof endpoint !== "string" || !endpoint) {
       return res.status(400).json({ success: false, message: "Endpoint is required" });
     }
     await PushSubscription.deleteOne({ endpoint, user: req.id });

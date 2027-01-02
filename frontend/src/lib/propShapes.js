@@ -9,14 +9,18 @@ export const userShape = PropTypes.shape({
   bio: PropTypes.string,
 });
 
+// Counts only: who voted is never sent (backend/utils/visibility.js pollFor)
 export const pollShape = PropTypes.shape({
   question: PropTypes.string,
   options: PropTypes.arrayOf(
     PropTypes.shape({
       text: PropTypes.string,
-      votes: PropTypes.array,
+      count: PropTypes.number,
     })
   ),
+  totalVotes: PropTypes.number,
+  // Index of the option this viewer voted for, or null
+  userOption: PropTypes.number,
 });
 
 export const postShape = PropTypes.shape({

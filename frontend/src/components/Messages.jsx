@@ -15,11 +15,18 @@ import PropTypes from 'prop-types';
 import { postShape, userShape } from '@/lib/propShapes';
 
 // Shown in place of a post shared from a private account you don't follow:
-// the server sends only who posted it (backend/utils/visibility.js).
+// the server sends only who posted it (backend/utils/visibility.js). A post
+// by someone on the other side of a block comes without even that.
 const HiddenPostCard = ({ post }) => (
   <div className='w-56 max-w-full bg-white dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-3 text-xs text-zinc-500 dark:text-zinc-400'>
-    <span className='font-semibold text-zinc-900 dark:text-gray-100'>@{post?.author?.username || 'someone'}</span>{' '}
-    has a private account. Follow them to see this post.
+    {post?.author ? (
+      <>
+        <span className='font-semibold text-zinc-900 dark:text-gray-100'>@{post.author.username || 'someone'}</span>{' '}
+        has a private account. Follow them to see this post.
+      </>
+    ) : (
+      'This post is unavailable.'
+    )}
   </div>
 );
 

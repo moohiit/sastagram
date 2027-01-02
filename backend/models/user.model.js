@@ -38,5 +38,7 @@ const userSchema = new mongoose.Schema(
 userSchema.index({ isDemo: 1 }, { sparse: true });
 userSchema.index({ isDemoPersona: 1 }, { sparse: true });
 userSchema.index({ resetTokenHash: 1 }, { sparse: true });
+// "Who blocked this user?" (utils/visibility.js blockedUserIds), once per request
+userSchema.index({ blocked: 1 });
 
 export const User = mongoose.model("User", userSchema);

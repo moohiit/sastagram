@@ -10,6 +10,7 @@ import {
   fetchPushPublicKey,
   getCurrentSubscription,
   subscribeUser,
+  syncSubscription,
   unsubscribeUser,
 } from '@/lib/push';
 
@@ -32,6 +33,8 @@ function PushToggle() {
       setDenied(Notification.permission === 'denied');
       const sub = await getCurrentSubscription().catch(() => null);
       if (!cancelled) setSubscribed(Boolean(sub));
+      // The server may have dropped it (password changed on another device)
+      if (sub && !cancelled) syncSubscription(sub);
     })();
     return () => { cancelled = true; };
   }, []);

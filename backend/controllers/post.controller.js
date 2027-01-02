@@ -13,10 +13,10 @@ import { isToxicComment } from "../utils/moderation.js";
 import { extractHashtags, notifyMentions } from "../utils/textEntities.js";
 import { enrichPostAI } from "../utils/postAI.js";
 import { isAiEnabled, embedQuery } from "../utils/gemini.js";
-import { io } from "../socket.io/socket.io.js";
+import { io, userRoom } from "../socket.io/socket.io.js";
 import { refuseDemo } from "../middlewares/demoGuard.js";
 import { DEMO_UPLOAD_TAG, isSeedMediaUrl } from "../demo/media.js";
-import { canViewAuthor } from "../utils/visibility.js";
+import { blockedUserIds, canViewAuthor, pollFor, withPollsFor } from "../utils/visibility.js";
 import { removePost } from "../utils/removal.js";
 
 const POLL_QUESTION_MAX = 150;
@@ -34,14 +34,18 @@ const uploadVideoBuffer = (buffer, options = {}) =>
     stream.end(buffer);
   });
 
-// Private-account gating for feeds: returns the author ids whose posts this
-// viewer must NOT see (private accounts they don't follow), or null when
-// nothing needs excluding. Private accounts are assumed to be a small set.
-const hiddenAuthorIds = async (viewerId) => {
-  const privateUsers = await User.find({ isPrivate: true }).select("_id").lean();
-  if (!privateUsers.length) return null;
+// Gating for feeds: returns the author ids whose posts this viewer must NOT
+// see (private accounts they don't follow, and anyone on either side of a
+// block), or null when nothing needs excluding. Private accounts are assumed
+// to be a small set. Pass `blocked` (blockedUserIds) when the caller already
+// has it, so the block lists are read once per request.
+const hiddenAuthorIds = async (viewerId, blocked) => {
+  const [privateUsers, blockedIds] = await Promise.all([
+    User.find({ isPrivate: true }).select("_id").lean(),
+    blocked ?? blockedUserIds(viewerId),
+  ]);
   const allowed = new Set(viewerId ? [viewerId.toString()] : []);
-  if (viewerId) {
+  if (viewerId && privateUsers.length) {
     const edges = await Follow.find({
       follower: viewerId,
       following: { $in: privateUsers.map((u) => u._id) },
@@ -50,11 +54,16 @@ const hiddenAuthorIds = async (viewerId) => {
       .lean();
     for (const e of edges) allowed.add(e.following.toString());
   }
-  const excluded = privateUsers
-    .map((u) => u._id)
-    .filter((id) => !allowed.has(id.toString()));
-  return excluded.length ? excluded : null;
+  const excluded = new Map(blockedIds.map((id) => [id.toString(), id]));
+  for (const u of privateUsers) {
+    if (!allowed.has(u._id.toString())) excluded.set(u._id.toString(), u._id);
+  }
+  return excluded.size ? [...excluded.values()] : null;
 };
+
+// Comments by people on the other side of a block are left out
+const commentsVisibleTo = (blocked) =>
+  blocked.length ? { author: { $nin: blocked } } : {};
 
 // Text limits, checked here and not only in the browser. The caption limit
 // matches the create form (frontend/src/components/CreatePost.jsx).
@@ -75,7 +84,8 @@ export { canViewAuthor };
 
 // Stage 2 (MIGRATION.md): like reads come from the Like collection. Replaces
 // each post's embedded likes array with likesCount + likedByMe, batched per
-// page. Works on mongoose docs and plain aggregate results alike.
+// page, and each poll's voter ids with counts (utils/visibility.js pollFor).
+// Works on mongoose docs and plain aggregate results alike.
 const attachLikeInfo = async (posts, viewerId) => {
   const ids = posts.map((p) => p._id);
   const [countRows, mine] = await Promise.all([
@@ -94,6 +104,7 @@ const attachLikeInfo = async (posts, viewerId) => {
     delete obj.likes;
     obj.likesCount = countMap.get(p._id.toString()) || 0;
     obj.likedByMe = mineSet.has(p._id.toString());
+    if (obj.poll) obj.poll = pollFor(obj.poll, viewerId);
     return obj;
   });
 };
@@ -219,7 +230,7 @@ export const addNewPost = async (req, res) => {
     return res.status(201).json({
       message: "Post created successfully",
       success: true,
-      post,
+      post: withPollsFor([post], authorId)[0],
     });
   } catch (error) {
     console.error(error);
@@ -243,7 +254,8 @@ export const getAllPost = async (req, res) => {
       return res.status(400).json({ success: false, message: "Invalid cursor" });
     }
     const query = cursor ? { _id: { $lt: cursor } } : {};
-    const hidden = await hiddenAuthorIds(req.id);
+    const blocked = await blockedUserIds(req.id);
+    const hidden = await hiddenAuthorIds(req.id, blocked);
     if (hidden) query.author = { $nin: hidden };
 
     // Fetch one extra to know whether another page exists. Comments are a
@@ -261,6 +273,7 @@ export const getAllPost = async (req, res) => {
       .populate({
         path: "comments",
         select: "-likes",
+        match: commentsVisibleTo(blocked),
         options: { sort: { createdAt: -1 }, perDocumentLimit: 3 },
         populate: {
           path: "author",
@@ -409,7 +422,10 @@ export const getExplorePosts = async (req, res) => {
           .lean()
       : [];
     const mineSet = new Set(mine.map((l) => l.post.toString()));
-    for (const p of posts) p.likedByMe = mineSet.has(p._id.toString());
+    for (const p of posts) {
+      p.likedByMe = mineSet.has(p._id.toString());
+      if (p.poll) p.poll = pollFor(p.poll, req.id);
+    }
 
     return res.status(200).json({
       success: true,
@@ -540,11 +556,13 @@ export const getPostById = async (req, res) => {
     if (!mongoose.isValidObjectId(postId)) {
       return res.status(400).json({ success: false, message: "Invalid post id" });
     }
+    const blocked = await blockedUserIds(req.id);
     const post = await Post.findById(postId)
       .select("-embedding")
       .populate({ path: "author", select: "username profilePicture" })
       .populate({
         path: "comments",
+        match: commentsVisibleTo(blocked),
         options: { sort: { createdAt: -1 } },
         populate: { path: "author", select: "username profilePicture" },
       });
@@ -773,7 +791,10 @@ export const getPostComments = async (req, res) => {
       return res.status(404).json({ message: "Post not found", success: false });
     }
     const authorFields = { path: "author", select: "username profilePicture" };
-    const topQuery = { post: postId, parent: null };
+    // A blocked person's comment goes with its replies; their replies to
+    // other people's comments go too
+    const visible = commentsVisibleTo(await blockedUserIds(req.id));
+    const topQuery = { post: postId, parent: null, ...visible };
     if (cursor) topQuery._id = { $gt: cursor };
     const topLevel = await Comment.find(topQuery)
       .sort({ _id: 1 })
@@ -782,7 +803,7 @@ export const getPostComments = async (req, res) => {
     const hasMore = topLevel.length > limit;
     if (hasMore) topLevel.pop();
     const replies = topLevel.length
-      ? await Comment.find({ post: postId, parent: { $in: topLevel.map((c) => c._id) } })
+      ? await Comment.find({ post: postId, parent: { $in: topLevel.map((c) => c._id) }, ...visible })
           .sort({ _id: 1 })
           .populate(authorFields)
       : [];
@@ -936,7 +957,11 @@ export const editPostCaption = async (req, res) => {
     post.caption = caption.trim();
     post.hashtags = extractHashtags(post.caption);
     await post.save();
-    return res.status(200).json({ message: "Caption updated", success: true, post });
+    return res.status(200).json({
+      message: "Caption updated",
+      success: true,
+      post: withPollsFor([post], req.id)[0],
+    });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ success: false, message: "Internal server error" });
@@ -1020,8 +1045,10 @@ export const toggleCommentLike = async (req, res) => {
 };
 
 // Vote on a post's poll (single-choice, changeable). Removes the voter from
-// every option, then adds them to the chosen one — two atomic updateOne ops.
-// Broadcasts "pollUpdate" to everyone (counts are public data).
+// every option and adds them to the chosen one in one atomic update.
+// "pollUpdate" carries counts only, never who voted. A public account's poll
+// goes to every socket; a private account's only to the account and its
+// followers, the people who can see the post.
 export const votePoll = async (req, res) => {
   try {
     const postId = req.params.id;
@@ -1078,7 +1105,17 @@ export const votePoll = async (req, res) => {
     const counts = updated.poll.options.map((o) => o.votes.length);
     const totalVotes = counts.reduce((sum, n) => sum + n, 0);
 
-    io.emit("pollUpdate", { postId, counts, totalVotes });
+    const update = { postId, counts, totalVotes };
+    const author = await User.findById(post.author).select("isPrivate").lean();
+    if (!author?.isPrivate) {
+      io.emit("pollUpdate", update);
+    } else {
+      const followers = await Follow.find({ following: post.author }).select("follower").lean();
+      const rooms = [post.author, ...followers.map((f) => f.follower)].map((id) =>
+        userRoom(id.toString())
+      );
+      io.to(rooms).emit("pollUpdate", update);
+    }
 
     return res.status(200).json({
       message: "Vote recorded",

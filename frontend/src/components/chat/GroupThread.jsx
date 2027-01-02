@@ -283,8 +283,15 @@ const GroupThread = ({ groupId, onBack, onLeft }) => {
                     <>
                       {msg.post?.hidden && (
                         <div className='w-48 bg-white dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-2.5 text-xs text-zinc-500 dark:text-zinc-400'>
-                          <span className='font-semibold text-zinc-900 dark:text-gray-100'>@{msg.post.author?.username || 'someone'}</span>{' '}
-                          has a private account. Follow them to see this post.
+                          {msg.post.author ? (
+                            <>
+                              <span className='font-semibold text-zinc-900 dark:text-gray-100'>@{msg.post.author.username || 'someone'}</span>{' '}
+                              has a private account. Follow them to see this post.
+                            </>
+                          ) : (
+                            // Behind a block the server sends no author
+                            'This post is unavailable.'
+                          )}
                         </div>
                       )}
                       {msg.post && !msg.post.hidden && (
